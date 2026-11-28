@@ -52,6 +52,37 @@ class MaskedDense(nn.Module):
         return y
 
 
+# masked convolutions as one dense matrix while (Hi Wi C) x (Ho Wo F) stays below this many entries
+# (one GEMM; CPU 4x4: 5x faster forward, 13x faster gradient than a sum over taps); im2col above it
+DENSE_CONV_MAX = 1 << 22
+
+
+def conv_taps(in_shape, kernel, strides):
+    """
+    Static structure of a circular convolution (flax CIRCULAR convention):
+    flat input site read by every (output position, tap), shape (Ho, Wo, kh kw).
+    """
+    (Hi, Wi), (kh, kw), (sh, sw) = in_shape, kernel, strides
+    lh, lw = (kh - 1) // 2, (kw - 1) // 2
+    r = (np.arange(Hi // sh)[:, None, None, None] * sh + np.arange(kh)[None, None, :, None] - lh) % Hi
+    c = (np.arange(Wi // sw)[None, :, None, None] * sw + np.arange(kw)[None, None, None, :] - lw) % Wi
+    return (r * Wi + c).reshape(Hi // sh, Wi // sw, kh * kw)
+
+
+def conv_scatter(in_shape, kernel, strides, mask):
+    """
+    (P_out, T, Q_in) numpy: A[p, t, q] = mask(p, t) [tap t of output p reads input q].
+    The masked convolution is y_p = sum_{t, q} A[p, t, q] x_q k_t.
+    """
+    idx = conv_taps(in_shape, kernel, strides)
+    Ho, Wo, T = idx.shape
+    P, Q = Ho * Wo, in_shape[0] * in_shape[1]
+    m = np.ones((P, T)) if mask is None else np.asarray(mask, float).reshape(P, T)
+    A = np.zeros((P, T, Q))
+    A[np.arange(P)[:, None], np.arange(T)[None, :], idx.reshape(P, T)] = m
+    return A
+
+
 class RankConv(nn.Module):
     """
     Circular 2D convolution with a causal mask per output position and tap.
@@ -59,6 +90,8 @@ class RankConv(nn.Module):
     x (B, Hi, Wi, C) -> (B, Hi / sh, Wi / sw, features). mask (Ho, Wo, kh, kw)
     from ordering.conv_rank_mask, or None: then it equals
     nn.Conv(features, kernel, strides, padding="CIRCULAR") (same parameters).
+    Small layers run as one masked dense matrix (DENSE_CONV_MAX), larger ones
+    as im2col (one gather + one GEMM).
     """
 
     features: int
@@ -69,23 +102,25 @@ class RankConv(nn.Module):
     @nn.compact
     def __call__(self, x, mask=None):
         kh, kw = self.kernel
-        sh, sw = self.strides
-        C = x.shape[-1]
-        k = self.param(
-            "kernel", nn.initializers.lecun_normal(), (kh, kw, C, self.features), DTYPE
-        )
+        B, Hi, Wi, C = x.shape
+        F = self.features
+        k = self.param("kernel", nn.initializers.lecun_normal(), (kh, kw, C, F), DTYPE)
         x = x.astype(DTYPE)
-        lh, lw = (kh - 1) // 2, (kw - 1) // 2
-        out = 0.0
-        for a in range(kh):
-            for b in range(kw):
-                xs = jnp.roll(x, (lh - a, lw - b), axis=(1, 2))[:, ::sh, ::sw, :]
-                term = jnp.dot(xs, k[a, b])
-                if mask is not None:
-                    term = term * jnp.asarray(mask[:, :, a, b], DTYPE)[None, :, :, None]
-                out = out + term
+        k = k.reshape(kh * kw, C, F)
+        Ho, Wo = Hi // self.strides[0], Wi // self.strides[1]
+        if Hi * Wi * C * Ho * Wo * F <= DENSE_CONV_MAX:
+            A = jnp.asarray(conv_scatter((Hi, Wi), self.kernel, self.strides, mask), DTYPE)
+            W = jnp.einsum("ptq,tcf->qcpf", A, k).reshape(Hi * Wi * C, Ho * Wo * F)
+            out = jnp.dot(x.reshape(B, -1), W).reshape(B, Ho, Wo, F)
+        else:
+            idx = conv_taps((Hi, Wi), self.kernel, self.strides)
+            patches = x.reshape(B, Hi * Wi, C)[:, idx]  # (B, Ho, Wo, T, C)
+            if mask is not None:
+                m = np.asarray(mask, float).reshape(Ho, Wo, kh * kw)
+                patches = patches * jnp.asarray(m, DTYPE)[None, :, :, :, None]
+            out = jnp.einsum("bhwtc,tcf->bhwf", patches, k)
         if self.use_bias:
-            out = out + self.param("bias", nn.initializers.zeros, (self.features,), DTYPE)
+            out = out + self.param("bias", nn.initializers.zeros, (F,), DTYPE)
         return out
 
 
@@ -93,7 +128,7 @@ class RankDepthwiseConv(nn.Module):
     """
     Depthwise circular convolution (no bias) with a causal mask per output
     position and tap, mask (H, W, kh, kw). Parameter "kernel" (kh, kw, 1, C)
-    as Hydra.NN.toolbox.DepthwiseConv.
+    as Hydra.NN.toolbox.DepthwiseConv. One masked (HW, HW) matrix per channel.
     """
 
     kernel_size: tuple = (3, 3)
@@ -101,18 +136,12 @@ class RankDepthwiseConv(nn.Module):
     @nn.compact
     def __call__(self, x, mask=None):
         kh, kw = self.kernel_size
-        C = x.shape[-1]
+        B, H, W, C = x.shape
         k = self.param("kernel", nn.initializers.lecun_normal(), (kh, kw, 1, C), DTYPE)
         x = x.astype(DTYPE)
-        lh, lw = (kh - 1) // 2, (kw - 1) // 2
-        out = 0.0
-        for a in range(kh):
-            for b in range(kw):
-                term = jnp.roll(x, (lh - a, lw - b), axis=(1, 2)) * k[a, b, 0]
-                if mask is not None:
-                    term = term * jnp.asarray(mask[:, :, a, b], DTYPE)[None, :, :, None]
-                out = out + term
-        return out
+        A = jnp.asarray(conv_scatter((H, W), self.kernel_size, (1, 1), mask), DTYPE)
+        Wd = jnp.einsum("ptq,tc->qpc", A, k.reshape(kh * kw, C))  # (Q, P, C)
+        return jnp.einsum("bqc,qpc->bpc", x.reshape(B, H * W, C), Wd).reshape(B, H, W, C)
 
 
 class MaskedAffinity(nn.Module):
