@@ -398,9 +398,15 @@ def run_point(cfg, size, hi, paths, model_factory, sampler_setup, n_samples, n_r
     }
 
     sim_config["SIM"]["sampler"]["nsamples"] = n_samples
-    sim_config["SIM"]["sampler"]["final_rng"] = jax.random.key_data(
-        vstate.sampler_state.rng
-    ).tolist()
+    # Metropolis states keep "rng", the exact AR samplers a "key"
+    sstate = vstate.sampler_state
+    final_rng = getattr(sstate, "rng", None)
+    final_rng = getattr(sstate, "key", None) if final_rng is None else final_rng
+    if final_rng is not None and jax.dtypes.issubdtype(final_rng.dtype, jax.dtypes.prng_key):
+        final_rng = jax.random.key_data(final_rng)
+    sim_config["SIM"]["sampler"]["final_rng"] = (
+        None if final_rng is None else np.asarray(final_rng).tolist()
+    )
     sim_config["SIM"]["VMC"] = {
         "selection": vmc_builder.selection,
         "setup": vmc_builder.setup,

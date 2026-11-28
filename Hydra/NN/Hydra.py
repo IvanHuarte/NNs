@@ -446,6 +446,8 @@ class Hydra(NeuralNetwork):
         sweeps and their local energies overflow in float32 (NaN at step 0,
         garmonegro 28465/28466). The cached log_prob is recomputed by reset().
         """
+        if not hasattr(vstate.sampler_state, "σ"):
+            return  # exact (autoregressive) samplers have no chains to seed
         try:
             src = load_from_file(path, checkpoint=checkpoint, tag="sampler_state")["σ"]
         except Exception as e:  # source without a saved sampler state: keep random chains
