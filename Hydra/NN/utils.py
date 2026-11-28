@@ -302,7 +302,7 @@ def recursive_build_NN(template, storage, father="", depth=0):
     return config
 
 
-def recursive_build_symm_wrapper(template, storage, symm_wrapper, count=0):
+def recursive_build_symm_wrapper(template, storage, symm_wrapper, count=0, ar=False):
 
     if count == len(symm_wrapper.keys()):
         return recursive_build_NN(template, storage)
@@ -312,10 +312,14 @@ def recursive_build_symm_wrapper(template, storage, symm_wrapper, count=0):
 
     if symmetrization["on"]:
         config = {}
-        config["module"] = symm_key
+        config["module"] = f"AR{symm_key}" if ar else symm_key
+        if config["module"] not in symm_submodule_dict:
+            raise NotImplementedError(
+                f"Symmetry wrapper {symm_key} has no autoregressive version ({config['module']})"
+            )
         config["setup"] = {}
         config["setup"]["Wrap"] = recursive_build_symm_wrapper(
-            template, storage, symm_wrapper, count=count + 1
+            template, storage, symm_wrapper, count=count + 1, ar=ar
         )
         for k, v in symmetrization.items():
             if k != "on":
@@ -323,7 +327,7 @@ def recursive_build_symm_wrapper(template, storage, symm_wrapper, count=0):
 
     else:
         config = recursive_build_symm_wrapper(
-            template, storage, symm_wrapper, count=count + 1
+            template, storage, symm_wrapper, count=count + 1, ar=ar
         )
 
     return config
@@ -376,7 +380,11 @@ def setup_from_template(template, storage, symm_wrappers):
 
     config["module"] = main_wrapper(template, storage)
 
-    config["setup"] = recursive_build_symm_wrapper(template, storage, symm_wrappers)
+    # Autoregressive networks take the AR symmetrization wrappers (mixture over
+    # the group, compatible with exact sampling) of the same config block.
+    config["setup"] = recursive_build_symm_wrapper(
+        template, storage, symm_wrappers, ar=config["module"] == "ARNNWrapper"
+    )
 
     return config
 

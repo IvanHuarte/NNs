@@ -57,6 +57,12 @@ _MODULES = {
     "Hydra.NN.NN.SingleModules.SpinBTTNHead": ("DTYPE",),
     "Hydra.NN.NN.SingleModules.PEPSHead": ("DTYPE",),
     "Hydra.NN.NN.SingleModules.FluxFunc": ("DTYPE", "CDTYPE"),
+    "Hydra.NN.ARNN.base": ("DTYPE",),
+    "Hydra.NN.ARNN.layers": ("DTYPE",),
+    "Hydra.NN.ARNN.SingleModules.ARViT2D": ("DTYPE",),
+    "Hydra.NN.ARNN.SingleModules.ARCvT3": ("DTYPE",),
+    "Hydra.NN.ARNN.SingleModules.ARCNN": ("DTYPE",),
+    "Hydra.NN.ARNN.SingleModules.ARMLP": ("DTYPE",),
 }
 _CLASSES = {  # classes with a (non-field) param_dtype class attribute
     "Hydra.NN.NN.SingleModules.FluxFunc": ("OutputHead", "DeepOutputHead"),

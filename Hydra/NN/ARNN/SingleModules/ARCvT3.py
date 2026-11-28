@@ -1,0 +1,162 @@
+"""
+Autoregressive CvT3: Hydra.NN.NN.CvT3 with causal masks.
+
+The AR unit is the token of the first stage (its stride, e.g. 2x2 spins,
+K = 16 outcomes); later stages must keep the resolution (stride 1).
+
+    stage 0 embedding   circular conv spins -> tokens (kernel, stride), with a
+                        STRICT mask: token p reads only spins of tokens with
+                        rank < rank p (its own patch is excluded). No residual
+                        goes around it, so the stream of p never carries its
+                        own spins; the first token gets the conv bias only.
+    later embeddings    circular convs token -> token, inclusive mask
+    blocks              ConvProjectionBlock: depthwise convs of Q/K/V with an
+                        inclusive conv mask, softmax attention with an
+                        inclusive token mask (every token sees itself: no empty
+                        softmax row), FFN per token
+
+Same parameter tree as CvT3. Unmasked (phase "full"), the network is CvT3 on
+the same weights: equivariant under translations by the stride.
+"""
+
+import flax.linen as nn
+import jax.numpy as jnp
+
+from ...toolbox import MultiLayerPerceptron
+from ..base import ARModule
+from ..layers import MaskedSelfAttention, RankConv, RankDepthwiseConv
+from ..ordering import conv_rank_mask, rank_mask
+
+DTYPE = jnp.float64
+
+ACTIVATIONS = {
+    "swish": nn.swish,
+    "gelu": nn.gelu,
+    "relu": nn.relu,
+    "elu": nn.elu,
+    "tanh": jnp.tanh,
+}
+NORMS = ("mixed", "pre", "post")
+FFN_OUTS = ("act_ln", "linear")
+
+
+class MaskedDepthPointwiseConv(nn.Module):
+    """DepthPointwiseConv (same parameter tree) with a causal conv mask (H, W, 3, 3)."""
+
+    channels: int
+    kernel: tuple = (3, 3)
+
+    @nn.compact
+    def __call__(self, x, mask=None):
+        x = RankDepthwiseConv(kernel_size=tuple(self.kernel), name="Conv_0")(x, mask)
+        x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_0")(x)
+        return nn.Conv(
+            self.channels, (1, 1), padding="VALID", use_bias=False,
+            dtype=DTYPE, param_dtype=DTYPE, name="Conv_1",
+        )(x)
+
+
+class MaskedConvProjectionBlock(nn.Module):
+    channels: int
+    n_heads: int = 1
+    kernel: tuple = (3, 3)
+    ffn_act: str = "swish"
+    ffn_factor: int = 2
+    ffn_out: str = "act_ln"
+    norm: str = "mixed"
+    attn_out_proj: bool = False
+
+    @nn.compact
+    def __call__(self, x, conv_mask=None, attn_mask=None):
+        if self.norm not in NORMS:
+            raise ValueError(f"CvT3 norm={self.norm!r}, expected one of {NORMS}")
+        if self.ffn_out not in FFN_OUTS:
+            raise ValueError(f"CvT3 ffn_out={self.ffn_out!r}, expected one of {FFN_OUTS}")
+        act = ACTIVATIONS[self.ffn_act]
+        x_res = x
+        if self.norm == "pre":
+            x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_pre_attn")(x)
+        B, H, W, _ = x.shape
+        C, nh = self.channels, self.n_heads
+        if C % nh:
+            raise ValueError("Channels must be divisible by the number of heads")
+        dh = C // nh
+
+        def heads(t):
+            return t.reshape(B, H * W, nh, dh).transpose(0, 2, 1, 3)
+
+        Q = heads(MaskedDepthPointwiseConv(C, self.kernel)(x, conv_mask))
+        K = heads(MaskedDepthPointwiseConv(C, self.kernel)(x, conv_mask))
+        V = heads(MaskedDepthPointwiseConv(C, self.kernel)(x, conv_mask))
+        att = MaskedSelfAttention()(Q, K, V, attn_mask)  # (B, h, U, dh)
+        att = att.transpose(0, 2, 1, 3).reshape(B, H, W, C)
+        if self.attn_out_proj:
+            att = nn.Dense(C, dtype=DTYPE, param_dtype=DTYPE, name="attn_out_proj")(att)
+
+        if self.norm == "pre":
+            x = x_res + att
+            x_in = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_pre_ffn")(x)
+        else:
+            x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE)(x + att)
+            x_in = x
+        f = x_in.reshape(B, H * W, C)
+        if self.ffn_out == "act_ln":
+            f = MultiLayerPerceptron(layer_widths=(C * self.ffn_factor, C), activation_function=act)(f)
+        else:
+            f = MultiLayerPerceptron(layer_widths=(C * self.ffn_factor,), activation_function=act)(f)
+            f = nn.Dense(C, dtype=DTYPE, param_dtype=DTYPE, name="ffn_out")(f)
+        x = x + f.reshape(B, H, W, C)
+        if self.norm == "post":
+            x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_post_ffn")(x)
+        return x
+
+
+class ARCvT3(ARModule):
+    n_CP_blocks: tuple = (1, 2)
+    channels: tuple = (16, 32)
+    attn_heads: tuple = (2, 4)
+    kernel: tuple = ((3, 3), (3, 3))
+    strides: tuple = ((2, 2), (1, 1))
+    ffn_act: str = "swish"
+    ffn_factor: int = 2
+    ffn_out: str = "act_ln"
+    norm: str = "mixed"
+    attn_out_proj: bool = False
+
+    def unit_shape(self):
+        return tuple(self.strides[0])
+
+    def features(self, x, causal, g):
+        if any(tuple(s) != (1, 1) for s in self.strides[1:]):
+            raise ValueError("ARCvT3: only the first stage may have stride (the AR unit)")
+        B = x.shape[0]
+        H, W = self.lattice_size
+        Hu, Wu = g.grid
+        urank = g.rank.reshape(Hu, Wu)
+        site_rank = g.site_rank().reshape(H, W)
+        block_kw = dict(
+            ffn_act=self.ffn_act, ffn_factor=self.ffn_factor, ffn_out=self.ffn_out,
+            norm=self.norm, attn_out_proj=self.attn_out_proj,
+        )
+        conv_mask = conv_rank_mask(urank, urank, (3, 3)) if causal else None
+        attn_mask = rank_mask(g.rank, g.rank, strict=False) if causal else None
+
+        h = x.reshape(B, H, W, 1)
+        for i in range(len(self.n_CP_blocks)):
+            k = tuple(self.kernel[i])
+            s = tuple(self.strides[i])
+            if causal:
+                emb_mask = (conv_rank_mask(site_rank, urank, k, s, strict=True) if i == 0
+                            else conv_rank_mask(urank, urank, k, s))
+            else:
+                emb_mask = None
+            h = RankConv(self.channels[i], k, s, name=f"StageBlock_{i}_Conv_0")(h, emb_mask)
+            for j in range(self.n_CP_blocks[i]):
+                if self.norm == "mixed":
+                    h = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name=f"StageBlock_{i}_LN_{j}")(h)
+                h = MaskedConvProjectionBlock(
+                    channels=self.channels[i], n_heads=self.attn_heads[i], kernel=(3, 3),
+                    name=f"StageBlock_{i}_CP_{j}", **block_kw,
+                )(h, conv_mask, attn_mask)
+            h = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name=f"StageBlock_{i}_LN_out")(h)
+        return h.reshape(B, Hu * Wu, -1)

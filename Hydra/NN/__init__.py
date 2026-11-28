@@ -3,6 +3,12 @@ from .ARNN import ARNNWrapper
 
 ############### NN.ARNN IMPORTATIONS #################
 from .ARNN.SingleModules.ARViT import ARViT
+from .ARNN.SingleModules.ARViT2D import ARViT2D
+from .ARNN.SingleModules.ARCvT3 import ARCvT3
+from .ARNN.SingleModules.ARCNN import ARCNN
+from .ARNN.SingleModules.ARMLP import ARMLP
+from .ARNN.FluxModules.ARSplit import ARSplit
+from .ARNN.Symm.ARSymm import ARC4v, ARTraslation, ARZ2
 from .NN import NNWrapper
 
 ############### NN.NN IMPORTATIONS #################
@@ -71,10 +77,15 @@ __all_flux__ = [
     "Sequivariant",
     "SequivariantX",
     "Transversal",
+    "ARSplit",
 ]
 
 __all_single__ = [
     "ARViT",
+    "ARViT2D",
+    "ARCvT3",
+    "ARCNN",
+    "ARMLP",
     "CNN",
     "CNNLiang",
     "CvT",
@@ -120,9 +131,13 @@ __all_symm__ = [
     "Z2",
     "Traslation",
     "TraslationAnchor",
+    "ARTraslation",
+    "ARZ2",
+    "ARC4v",
 ]
 
-__all_AR__ = ["ARViT"]
+# Modules that make the whole network autoregressive (ARNNWrapper on top)
+__all_AR__ = ["ARViT", "ARViT2D", "ARCvT3", "ARCNN", "ARMLP", "ARSplit"]
 
 __all__ = __all_flux__ + __all_single__ + __all_symm__ + __all_AR__
 
@@ -139,10 +154,15 @@ REGISTRY_FLUX = {
     "Sequivariant": Sequivariant,
     "SequivariantX": SequivariantX,
     "Transversal": Transversal,
+    "ARSplit": ARSplit,
 }
 
 REGISTRY_SINGLE = {
     "ARViT": ARViT,
+    "ARViT2D": ARViT2D,
+    "ARCvT3": ARCvT3,
+    "ARCNN": ARCNN,
+    "ARMLP": ARMLP,
     "CNN": CNN,
     "CNNLiang": CNNLiang,
     "CvT": CvT,
@@ -186,6 +206,9 @@ REGISTRY_SYMM = {
     "C4v": C4v,
     "Z2": Z2,
     "Traslation": Traslation,
+    "ARTraslation": ARTraslation,
+    "ARZ2": ARZ2,
+    "ARC4v": ARC4v,
 }
 
 
@@ -217,7 +240,12 @@ LATTICE_SIZE = {
     ]
 }
 
-HILBERT = {"hilbert": ["ARViT"]}
+HILBERT = {"hilbert": ["ARViT", "ARViT2D", "ARCvT3", "ARCNN", "ARMLP"]}
+
+# Autoregressive modules (they need the lattice and its sampling order)
+LATTICE_SIZE["lattice_size"].extend(
+    ("ARViT2D", "ARCvT3", "ARCNN", "ARMLP", "ARSplit", "ARTraslation", "ARC4v")
+)
 
 # Modulos de simetrizacion
 LATTICE_SIZE["lattice_size"].extend(
@@ -245,12 +273,17 @@ flux_submodule_dict = {
     "Sequivariant": "SeqV",
     "SequivariantX": "SeqVX",
     "Transversal": "Trans",
+    "ARSplit": ["Modulus", "Phase"],
 }
 symm_submodule_dict = {
     "Real": "RealWrap",
     "C4v": "C4vWrap",
     "Z2": "Z2Wrap",
     "Traslation": "TWrap",
+    # autoregressive counterparts (Hydra builds them for AR networks)
+    "ARTraslation": "TWrap",
+    "ARZ2": "Z2Wrap",
+    "ARC4v": "C4vWrap",
 }
 
 undefined_submodule_number = [
@@ -287,7 +320,7 @@ def get_submodules(father, n_mod):
         submodules = [f"SeqVX_{i}" for i in range(n_mod)]
     elif father == "Transversal":
         submodules = [f"Trans_{i}" for i in range(n_mod)]
-    elif father == "SplitTraining":
+    elif father in ("SplitTraining", "ARSplit"):
         submodules = ["Modulus", "Phase"]
     elif father == "SingleModule":
         submodules = ["Single"]

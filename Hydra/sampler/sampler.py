@@ -1,6 +1,8 @@
 import jax.numpy as jnp
 from netket.sampler import ARDirectSampler, MetropolisSampler
 
+from Hydra.sampler.ar_sampler import ARSampler
+
 from Hydra.sampler import RULES
 from Hydra.sampler.custom_rules import MultipleRules
 
@@ -139,6 +141,15 @@ class SamplerFactory:
 
         elif selection == "nkARSampler":
             sampler = ARDirectSampler(hilbert=hilbert)
+
+        elif selection == "ARSampler":
+            # Hydra.NN.ARNN networks: one pass per token, total Sz sectors,
+            # symmetrization by mixture (see Hydra/sampler/ar_sampler.py)
+            sampler = ARSampler(
+                hilbert=hilbert,
+                rejection=self.setup.get("rejection", False),
+                chunk_size=self.setup.get("chunk_sampler"),
+            )
 
         else:
             raise NotImplementedError(f"Sampler {selection} not implemented yet")
