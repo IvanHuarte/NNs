@@ -218,6 +218,10 @@ class ARModule(nn.Module):
         o = self._outcomes(x, g)[..., None]
         return jnp.take_along_axis(logp, o, -1)[..., 0].sum(-1)
 
+    def log_abs2(self, x):
+        """log |psi(x)|^2 = log p(x) (the phase does not enter)."""
+        return self.log_mixture(x)
+
     def unit_conditional(self, x, index):
         """p(u = o | <u) (B, K) of the unit `index` (natural unit index)."""
         logp, _ = self.log_unit_probs(x)

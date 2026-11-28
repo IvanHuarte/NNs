@@ -16,7 +16,13 @@ Phase, `phase_mode`:
                the (nonzero) mixture modulus (40-50 % of the weight in tests).
     "inherit"  the phase of the wrapped state at s itself: when that phase is
                already equivariant (the "full" phase of an AR module, or
-               ARSplit with an equivariant phase network)
+               ARSplit with an equivariant phase network). Cheap: the |G|
+               images only need |psi|^2 of the wrapped state (log_abs2: the AR
+               distribution, without the phase network); the whole wrapped
+               state is evaluated once. To keep psi exactly invariant, put it
+               inside the wrappers that project (e.g. ARZ2 "project" outside,
+               ARTraslation "inherit" inside, over ARSplit with a translation-
+               invariant phase network such as Sequivariant k = 0 with coset).
     "amplitude" the amplitude projection
                    psi_P(s) = 1/|G| sum_g chi(g) psi_AR(g s)
                (interference between images, symmetry-forced zeros, any
@@ -44,6 +50,13 @@ import numpy as np
 from ...NN.Symm.C4v import C4V_IRREPS
 
 PHASE_MODES = ("project", "inherit", "amplitude")
+
+
+def _child_log_abs2(child, x):
+    """log |psi(x)|^2 of the wrapped state, without its phase when it can be skipped."""
+    if hasattr(type(child), "log_abs2"):
+        return child.log_abs2(x)
+    return 2 * jnp.atleast_1d(child(x)).real
 
 
 def _child_log_mixture(child, x):
@@ -92,6 +105,9 @@ class _ARGroupMixture(nn.Module):
         child = self.wrapped()
         if self.phase_mode not in PHASE_MODES:
             raise ValueError(f"phase_mode={self.phase_mode!r}, expected one of {PHASE_MODES}")
+        if self.phase_mode == "inherit":
+            phase = jnp.atleast_1d(child(jnp.atleast_2d(x).reshape(-1, self._n(x)))).imag
+            return 0.5 * self.log_abs2(x).astype(jnp.complex128) + 1j * phase.astype(jnp.complex128)
         xg, chars = self._images(x)
         B, G, N = xg.shape
         lp = jnp.atleast_1d(child(xg.reshape(B * G, N))).reshape(B, G).astype(jnp.complex128)
@@ -102,12 +118,23 @@ class _ARGroupMixture(nn.Module):
             null = jnp.abs(z) < 1e-150  # forced zero: tiny amplitude, no NaN
             return shift[:, 0] + jnp.log(jnp.where(null, 1e-150 + 0j, z))
         log_mod = 0.5 * (jax.nn.logsumexp(2 * re, axis=1) - np.log(G))
-        if self.phase_mode == "inherit":
-            phase = lp[:, 0].imag
-        else:
-            z = (jnp.asarray(chars)[None, :] * jnp.exp(lp - shift)).sum(axis=1)
-            phase = jnp.angle(z + 1e-300)
+        z = (jnp.asarray(chars)[None, :] * jnp.exp(lp - shift)).sum(axis=1)
+        phase = jnp.angle(z + 1e-300)
         return log_mod.astype(jnp.complex128) + 1j * phase.astype(jnp.complex128)
+
+    @staticmethod
+    def _n(x):
+        x = jnp.atleast_2d(x)
+        return int(np.prod(x.shape[1:]))
+
+    def log_abs2(self, x):
+        """log |psi(x)|^2: mixture of the wrapped |psi|^2 (no phase work) unless amplitude-projected."""
+        if self.phase_mode == "amplitude":
+            return 2 * jnp.atleast_1d(self(x)).real
+        xg, _ = self._images(x)
+        B, G, N = xg.shape
+        la = _child_log_abs2(self.wrapped(), xg.reshape(B * G, N)).reshape(B, G)
+        return jax.nn.logsumexp(la, axis=1) - np.log(G)
 
     def log_mixture(self, x):
         """log q(x) = log 1/|G| sum_g q_child(g x): the distribution ARSampler draws from."""

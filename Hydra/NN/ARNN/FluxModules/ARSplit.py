@@ -45,6 +45,10 @@ class ARSplit(nn.Module):
     def log_mixture(self, x):
         return self.Modulus.log_mixture(x)
 
+    def log_abs2(self, x):
+        """|psi|^2 comes from the AR branch only: the phase network is not evaluated."""
+        return self.Modulus.log_abs2(x)
+
     def unit_conditional(self, x, index):
         return self.Modulus.unit_conditional(x, index)
 

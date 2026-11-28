@@ -295,3 +295,31 @@ def test_mixed_precision_sampling():
         assert np.isfinite(np.asarray(vs.log_value(s))).all()
     finally:
         precision.set_network_dtype("float64")
+
+
+def test_inherit_translation_inside_z2_is_exactly_symmetric():
+    """ARZ2(project) over ARTraslation(inherit) over ARSplit with a coset-summed (translation-invariant)
+    phase network: normalized, exactly T- and Z2-invariant, sampled exactly, and the translation images
+    only evaluate the AR branch (log_abs2)."""
+    from Hydra.NN import OutputHead, Sequivariant
+
+    hi = hilbert(8, True)
+    core = ARViT2D(hilbert=hi, lattice_size=L24, token_size=(1, 2), embedding_d=8, n_heads=2, n_blocks=1,
+                   phase="none")
+    phase = Sequivariant(SeqV=(ViT2D(token_size=(1, 2), embedding_d=8, n_heads=2, n_blocks=1, n_ffn_layers=1),
+                               OutputHead(d_model=8)), irrep=(0, 0), phase_mode="angle", coset=(1, 2))
+    split = ARSplit(Modulus=core, Phase=phase, lattice_size=L24)
+    net = ARZ2(Z2Wrap=ARTraslation(TWrap=split, lattice_size=L24, phase_mode="inherit"))
+    model = ARNNWrapper(ARNN=net, hilbert=hi, lattice_size=L24)
+    p = perturb(model.init(jax.random.PRNGKey(0), jnp.ones((1, 8))), s=0.2)
+    X = jnp.asarray(hi.all_states())
+    lp = chunked(model, p, X)
+    assert abs(np.exp(2 * lp.real).sum() - 1) < 1e-10
+    for t in [(0, 1), (1, 0), (1, 3)]:
+        Xt = jnp.roll(X.reshape(-1, *L24), t, axis=(1, 2)).reshape(-1, 8)
+        lpt = chunked(model, p, Xt)
+        assert np.abs(lpt.real - lp.real).max() < 1e-10
+        assert np.abs(np.exp(1j * (lpt.imag - lp.imag)) - 1).max() < 1e-8
+    lpf = chunked(model, p, -X)
+    assert np.abs(np.exp(1j * (lpf - lp)) - 1).max() < 1e-8
+    tv_check(model, p, hi)
