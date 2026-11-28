@@ -113,11 +113,16 @@ def _sequivariant_stride(template, storage, symm_wrapper, lattice_size):
     from Hydra.NN.NN.FluxModules.Sequivariant import Sequivariant
     from Hydra.NN.utils import setup_from_template
 
+    import netket as nk
+
     with contextlib.redirect_stdout(io.StringIO()):
         setup = setup_from_template(
             copy.deepcopy(template), copy.deepcopy(storage), copy.deepcopy(symm_wrapper)
         )
-        model = NeuralNetwork(setup, lattice_size=lattice_size).model
+        # autoregressive networks need a Hilbert space (any one of the right size:
+        # the model is only built to find the Sequivariant backbone)
+        hilbert = nk.hilbert.Spin(s=1 / 2, N=int(np.prod(lattice_size)))
+        model = NeuralNetwork(setup, lattice_size=lattice_size, hilbert=hilbert).model
 
     def find(m):
         if isinstance(m, Sequivariant):

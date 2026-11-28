@@ -323,3 +323,14 @@ def test_inherit_translation_inside_z2_is_exactly_symmetric():
     lpf = chunked(model, p, -X)
     assert np.abs(np.exp(1j * (lpf - lp)) - 1).max() < 1e-8
     tv_check(model, p, hi)
+
+
+def test_ed_sector_of_ar_network_with_translations():
+    """The ED reference reads the sector of AR networks with the translation mixture on."""
+    from Hydra.exact_diagonalization import stage_sectors
+
+    cfg = hydra_config(SPLIT)
+    cfg["symm_wrapper"] = {"Z2": cfg["symm_wrapper"]["Z2"],
+                           "Traslation": {"on": True, "irrep": [0, 0], "use_anchor": False,
+                                          "save_memory": False, "phase_mode": "inherit"}}
+    assert stage_sectors(cfg, (4, 4)) == [(("Tx", "Ty", "Z2"), (0, 0, 0))]
