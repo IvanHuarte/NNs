@@ -55,6 +55,9 @@ class ARCNN(ARModule):
             else:
                 mask = None
             h = RankConv(C, k, s, name=f"ConvBlock_{i}_Conv_0")(h, mask)
+            if i == 0 and causal:  # learned start for the first unit (it sees no spin): see ARCvT3
+                start = self.param("start", nn.initializers.normal(0.02), (C,), DTYPE)
+                h = h + jnp.asarray((urank == 0)[None, :, :, None], DTYPE) * start
             if self.causal_pool:
                 p = CausalMeanPool(C, name=f"ConvBlock_{i}_pool")(h.reshape(B, Hu * Wu, C), pool_mask)
                 h = h + p.reshape(B, Hu, Wu, C)

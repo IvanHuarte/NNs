@@ -151,6 +151,13 @@ class ARCvT3(ARModule):
             else:
                 emb_mask = None
             h = RankConv(self.channels[i], k, s, name=f"StageBlock_{i}_Conv_0")(h, emb_mask)
+            if i == 0 and causal:
+                # the first unit sees no spin under the strict mask: without a learned start its features are
+                # the zero-init biases, and every LayerNorm of that zero-variance vector multiplies the gradient
+                # by 1/sqrt(eps) (|J| ~ 1e40 after the stack, VMC stuck at the uniform state)
+                start = self.param("start", nn.initializers.normal(0.02), (self.channels[0],), DTYPE)
+                first = jnp.asarray((urank == 0)[None, :, :, None], DTYPE)
+                h = h + first * start
             for j in range(self.n_CP_blocks[i]):
                 if self.norm == "mixed":
                     h = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name=f"StageBlock_{i}_LN_{j}")(h)

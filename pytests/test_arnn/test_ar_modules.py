@@ -334,3 +334,33 @@ def test_ed_sector_of_ar_network_with_translations():
                            "Traslation": {"on": True, "irrep": [0, 0], "use_anchor": False,
                                           "save_memory": False, "phase_mode": "inherit"}}
     assert stage_sectors(cfg, (4, 4)) == [(("Tx", "Ty", "Z2"), (0, 0, 0))]
+
+
+# ----------------------------------------------------------------- trainability at init
+def _perturb_heads(params, s=0.1):
+    """Perturb only the zero-init output heads: every other parameter keeps its initializer (zero biases)."""
+    def f(path, x):
+        name = jax.tree_util.keystr(path)
+        if any(h in name for h in ("logits", "cond_phase", "full_phase")):
+            return x + s * jax.random.normal(jax.random.PRNGKey(len(name)), x.shape, x.dtype)
+        return x
+    return jax.tree_util.tree_map_with_path(f, params)
+
+
+@pytest.mark.parametrize("name", ["ARViT2D_mix", "ARViT2D_shift_snake", "ARCvT3", "ARCNN_diagonal", "ARMLP",
+                                  "ARCvT3_4x4_default"])
+def test_jacobian_bounded_at_init(name):
+    """d log|psi| / d theta stays O(1) at init for every parameter. A unit that sees no input (first unit under a
+    strict mask) with zero-init biases fed LayerNorms a zero-variance vector: |J| ~ 1e40 and VMC never moved."""
+    if name == "ARCvT3_4x4_default":
+        hi, L = hilbert(16, True), (4, 4)
+        model = ARCvT3(hilbert=hi, lattice_size=L, phase="none")
+    else:
+        hi, L = hilbert(8, True), L24
+        model = modules(hi, L)[name]
+    X = jnp.asarray(hi.random_state(jax.random.PRNGKey(0), 64), jnp.float64)
+    p = _perturb_heads(model.init(jax.random.PRNGKey(1), X[:2]))
+    J = jax.jacrev(lambda q: model.apply(q, X).real)(p)
+    for path, v in jax.tree_util.tree_flatten_with_path(J)[0]:
+        rms = float(jnp.sqrt(jnp.mean(v**2)))
+        assert np.isfinite(rms) and rms < 1e2, (jax.tree_util.keystr(path), rms)
