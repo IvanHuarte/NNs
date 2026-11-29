@@ -93,3 +93,16 @@ def test_trust_region_scales_only_kicks():
     vs2.reset()
     s, dp3 = d2.compute_loss_and_update()
     assert np.isfinite(complex(s.mean)) and d2.trust_info["scale"] == 1.0
+
+
+def test_fisher_norm_compiles_once():
+    from Hydra.VMC.drivers.netket.vmc_sr import _jvp_logpsi, fisher_norm
+    d, vs, H = _driver(None)
+    vs.reset()
+    _, dp = d._loss_and_update()
+    x = vs.samples.reshape(-1, 6)
+    fisher_norm(vs._apply_fun, vs.parameters, vs.model_state, x, dp)
+    n = _jvp_logpsi._cache_size()
+    dp2 = jax.tree_util.tree_map(lambda a: 0.5 * a, dp)  # new values, same shapes: no recompilation
+    fisher_norm(vs._apply_fun, vs.parameters, vs.model_state, x, dp2)
+    assert _jvp_logpsi._cache_size() == n

@@ -1,3 +1,5 @@
+from functools import partial
+
 import jax
 import jax.numpy as jnp
 import netket as nk
@@ -35,16 +37,18 @@ def anneal_temperature(anneal, step):
     return T0 * max(0.0, 1.0 - step / steps)
 
 
+@partial(jax.jit, static_argnums=0)
+def _jvp_logpsi(apply_fun, params, model_state, dp, x):
+    """O dp on a batch of samples (forward-mode jvp of log psi); compiled once per shape."""
+    return jax.jvp(lambda p: apply_fun({"params": p, **model_state}, x), (params,), (dp,))[1]
+
+
 def fisher_norm(apply_fun, params, model_state, samples, dp, chunk=128):
     """q = <|delta log psi - <delta log psi>|^2> over the samples for the step dp (delta log psi = O dp, one
     forward-mode jvp): the change of the state a natural-gradient step makes (Fubini-Study / Fisher norm)."""
     dp = jax.tree_util.tree_map(lambda d, p: (d.real if not jnp.iscomplexobj(p) else d).astype(p.dtype), dp, params)
-
-    def f(p, x):
-        return apply_fun({"params": p, **model_state}, x)
-
-    jvp = jax.jit(lambda x: jax.jvp(lambda p: f(p, x), (params,), (dp,))[1])
-    d = jnp.concatenate([jvp(samples[i:i + chunk]) for i in range(0, samples.shape[0], chunk)])
+    d = jnp.concatenate([_jvp_logpsi(apply_fun, params, model_state, dp, samples[i:i + chunk])
+                         for i in range(0, samples.shape[0], chunk)])
     d = d - jnp.mean(d)
     return float(jnp.mean(jnp.abs(d) ** 2))
 
