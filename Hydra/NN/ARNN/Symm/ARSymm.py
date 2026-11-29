@@ -211,13 +211,22 @@ class ARZ2(_ARGroupMixture):
         return perms, np.array([1.0, -1.0]), np.array([1.0, 1.0 if self.trivial_Z2 else -1.0])
 
 
+# subgroups of C4v as indices into c4v_group (r^k s^m, index k + 4 m; s = transpose): the mixture over a subgroup is
+# still sampled exactly and costs |H| images. On 4x4 the transpose alone ("Cs") gives most of the C4v gain of a
+# raster-ordered AR modulus (symm_sampling/report.md)
+C4V_SUBGROUPS = {"C4v": (0, 1, 2, 3, 4, 5, 6, 7), "C4": (0, 1, 2, 3), "C2": (0, 2), "Cs": (0, 4),
+                 "D2d": (0, 2, 4, 6)}
+
+
 class ARC4v(_ARGroupMixture):
-    """Mixture over the 8 point-group operations of a square lattice (irrep A1, A2, B1, B2)."""
+    """Mixture over the point-group operations of a square lattice (irrep A1, A2, B1, B2): the 8 of C4v, or the
+    elements of the subgroup "C4", "C2", "Cs" (transpose) or "D2d" (diagonal mirrors), see C4V_SUBGROUPS."""
 
     C4vWrap: nn.Module
     lattice_size: tuple = None
     irrep: str = "A1"
     phase_mode: str = "project"
+    subgroup: str = "C4v"
 
     def wrapped(self):
         return self.C4vWrap
@@ -226,6 +235,9 @@ class ARC4v(_ARGroupMixture):
         H, W = self.lattice_size
         if H != W:
             raise ValueError(f"ARC4v needs a square lattice, got {self.lattice_size}")
+        if self.subgroup not in C4V_SUBGROUPS:
+            raise ValueError(f"ARC4v subgroup {self.subgroup!r}, expected one of {sorted(C4V_SUBGROUPS)}")
+        sel = np.array(C4V_SUBGROUPS[self.subgroup])
         a, b = C4V_IRREPS[self.irrep]
         chars = np.array([a**k * b**m for m in range(2) for k in range(4)], dtype=float)
-        return c4v_group(H), np.ones(8), chars
+        return c4v_group(H)[sel], np.ones(len(sel)), chars[sel]

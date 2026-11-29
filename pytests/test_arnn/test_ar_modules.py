@@ -393,3 +393,27 @@ def test_no_blind_spots(name):
         d = np.abs(np.asarray(lup(x.at[:, s].multiply(-1))) - base).max(axis=(0, 2))
         blind = [u for u in range(g.U) if g.rank[u] > rank_s[s] and d[u] < 1e-10]
         assert not blind, f"spin {s} invisible to units {blind}"
+
+
+# ----------------------------------------------------------------- C4v subgroups
+@pytest.mark.parametrize("sub", ["C4", "C2", "Cs", "D2d"])
+def test_c4v_subgroup_mixture_is_normalized_and_invariant(sub):
+    """ARC4v over a subgroup of C4v: normalized and exactly invariant under the subgroup's elements only."""
+    from Hydra.NN.ARNN.Symm.ARSymm import C4V_SUBGROUPS, ARC4v, c4v_group
+
+    hi = hilbert(16, True)
+    L = (4, 4)
+    core = ARViT2D(hilbert=hi, lattice_size=L, embedding_d=8, n_heads=2, n_blocks=1, phase="conditional")
+    model = ARNNWrapper(ARNN=ARC4v(C4vWrap=core, lattice_size=L, subgroup=sub), hilbert=hi, lattice_size=L)
+    p = perturb(model.init(jax.random.PRNGKey(0), jnp.ones((1, 16))), s=0.2)
+    X = jnp.asarray(hi.all_states())
+    lp = chunked(model, p, X, chunk=128)
+    assert abs(np.exp(2 * lp.real).sum() - 1) < 1e-10
+    perms = c4v_group(4)
+    for k in C4V_SUBGROUPS[sub]:
+        lg = chunked(model, p, X[:, perms[k]], chunk=128)
+        assert np.abs(lg.real - lp.real).max() < 1e-10
+        assert np.abs(np.exp(1j * (lg.imag - lp.imag)) - 1).max() < 1e-8
+    outside = [k for k in range(8) if k not in C4V_SUBGROUPS[sub]]
+    lg = chunked(model, p, X[:, perms[outside[0]]], chunk=128)
+    assert np.abs(lg.real - lp.real).max() > 1e-6  # not invariant beyond the subgroup
