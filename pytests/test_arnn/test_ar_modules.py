@@ -364,3 +364,32 @@ def test_jacobian_bounded_at_init(name):
     for path, v in jax.tree_util.tree_flatten_with_path(J)[0]:
         rms = float(jnp.sqrt(jnp.mean(v**2)))
         assert np.isfinite(rms) and rms < 1e2, (jax.tree_util.keystr(path), rms)
+
+
+# ----------------------------------------------------------------- no blind spots
+@pytest.mark.parametrize("name", ["ARViT2D_mix", "ARViT2D_shift_snake", "ARViT2D_site_hilbert", "ARCvT3",
+                                  "ARCNN_diagonal", "ARMLP", "ARMLP_tokens", "ARCvT3_4x4", "ARCvT3_4x4_snake",
+                                  "ARCvT3_4x4_hilbert"])
+def test_no_blind_spots(name):
+    """Every conditional depends on every spin of the earlier units (flip test, unconstrained space, so the Sz
+    mask cannot fake a dependence). Stage-0 kernel 3 / stride 2 in ARCvT3 without the global embedding left a
+    quarter of the spins invisible to all the later units."""
+    if name.startswith("ARCvT3_4x4"):
+        hi, L = hilbert(16, False), (4, 4)
+        order = {"ARCvT3_4x4": "raster", "ARCvT3_4x4_snake": "snake", "ARCvT3_4x4_hilbert": "hilbert"}[name]
+        model = ARCvT3(hilbert=hi, lattice_size=L, n_CP_blocks=(1, 1), channels=(8, 8), attn_heads=(2, 2),
+                       order=order, phase="none")
+    else:
+        hi, L = hilbert(8, False), L24
+        model = modules(hi, L)[name]
+    N = hi.size
+    x = jnp.asarray(hi.random_state(jax.random.PRNGKey(3), 32), jnp.float64)
+    p = perturb(model.init(jax.random.PRNGKey(1), x[:2]), s=0.3)
+    g = model.grid()
+    lup = jax.jit(lambda xx: model.apply(p, xx, method=model.log_unit_probs)[0])
+    base = np.asarray(lup(x))
+    rank_s = np.asarray(g.rank)[np.asarray(g.site_unit)]
+    for s in range(N):
+        d = np.abs(np.asarray(lup(x.at[:, s].multiply(-1))) - base).max(axis=(0, 2))
+        blind = [u for u in range(g.U) if g.rank[u] > rank_s[s] and d[u] < 1e-10]
+        assert not blind, f"spin {s} invisible to units {blind}"

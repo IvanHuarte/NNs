@@ -24,7 +24,7 @@ import jax.numpy as jnp
 
 from ...toolbox import MultiLayerPerceptron
 from ..base import ARModule
-from ..layers import MaskedSelfAttention, RankConv, RankDepthwiseConv
+from ..layers import MaskedAffinity, MaskedSelfAttention, RankConv, RankDepthwiseConv
 from ..ordering import conv_rank_mask, rank_mask
 
 DTYPE = jnp.float64
@@ -122,6 +122,7 @@ class ARCvT3(ARModule):
     ffn_out: str = "act_ln"
     norm: str = "mixed"
     attn_out_proj: bool = False
+    global_embed: bool = True  # causal mix of the full earlier tokens (no blind spots)
 
     def unit_shape(self):
         return tuple(self.strides[0])
@@ -151,6 +152,15 @@ class ARCvT3(ARModule):
             else:
                 emb_mask = None
             h = RankConv(self.channels[i], k, s, name=f"StageBlock_{i}_Conv_0")(h, emb_mask)
+            if i == 0 and self.global_embed:
+                # strided local windows leave blind spots under the strict mask (stage-0 kernel 3, stride 2: the
+                # corner spin of every token lies only in its own token's window; kernel 5 fixes raster but not
+                # every order): add a causal mix of the full earlier tokens, as ARViT2D's "mix" embedding
+                # (circulant in the unmasked pass, so the full pass stays equivariant)
+                tok = x.reshape(B, -1)[:, g.sites]  # (B, U, m)
+                e = nn.Dense(self.channels[0], dtype=DTYPE, param_dtype=DTYPE, name="global_embed_Dense")(tok)
+                strict = rank_mask(g.rank, g.rank, strict=True) if causal else None
+                h = h + MaskedAffinity(g.grid, name="global_embed")(e, strict).reshape(h.shape)
             if i == 0 and causal:
                 # the first unit sees no spin under the strict mask: without a learned start its features are
                 # the zero-init biases, and every LayerNorm of that zero-variance vector multiplies the gradient

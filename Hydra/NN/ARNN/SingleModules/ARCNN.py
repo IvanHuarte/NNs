@@ -18,7 +18,7 @@ import flax.linen as nn
 import jax.numpy as jnp
 
 from ..base import ARModule
-from ..layers import CausalMeanPool, RankConv
+from ..layers import CausalMeanPool, MaskedAffinity, RankConv
 from ..ordering import conv_rank_mask, rank_mask
 
 DTYPE = jnp.float64
@@ -31,6 +31,7 @@ class ARCNN(ARModule):
     kernel: tuple = (3, 3)
     unit: tuple = (1, 1)
     causal_pool: bool = True
+    global_embed: bool = True  # causal mix of the full earlier units (no blind spots, see ARCvT3)
     activation: str = "swish"
 
     def unit_shape(self):
@@ -55,6 +56,11 @@ class ARCNN(ARModule):
             else:
                 mask = None
             h = RankConv(C, k, s, name=f"ConvBlock_{i}_Conv_0")(h, mask)
+            if i == 0 and self.global_embed:  # causal mix of the full earlier units, as in ARCvT3
+                tok = x.reshape(B, -1)[:, g.sites]
+                e = nn.Dense(C, dtype=DTYPE, param_dtype=DTYPE, name="global_embed_Dense")(tok)
+                strict = rank_mask(g.rank, g.rank, strict=True) if causal else None
+                h = h + MaskedAffinity(g.grid, name="global_embed")(e, strict).reshape(h.shape)
             if i == 0 and causal:  # learned start for the first unit (it sees no spin): see ARCvT3
                 start = self.param("start", nn.initializers.normal(0.02), (C,), DTYPE)
                 h = h + jnp.asarray((urank == 0)[None, :, :, None], DTYPE) * start
