@@ -1,5 +1,7 @@
+import jax
 import jax.numpy as jnp
 import netket as nk
+import numpy as np
 from netket import stats as nkstats
 from netket.operator import AbstractOperator
 from netket.utils import struct
@@ -33,6 +35,20 @@ def anneal_temperature(anneal, step):
     return T0 * max(0.0, 1.0 - step / steps)
 
 
+def fisher_norm(apply_fun, params, model_state, samples, dp, chunk=128):
+    """q = <|delta log psi - <delta log psi>|^2> over the samples for the step dp (delta log psi = O dp, one
+    forward-mode jvp): the change of the state a natural-gradient step makes (Fubini-Study / Fisher norm)."""
+    dp = jax.tree_util.tree_map(lambda d, p: (d.real if not jnp.iscomplexobj(p) else d).astype(p.dtype), dp, params)
+
+    def f(p, x):
+        return apply_fun({"params": p, **model_state}, x)
+
+    jvp = jax.jit(lambda x: jax.jvp(lambda p: f(p, x), (params,), (dp,))[1])
+    d = jnp.concatenate([jvp(samples[i:i + chunk]) for i in range(0, samples.shape[0], chunk)])
+    d = d - jnp.mean(d)
+    return float(jnp.mean(jnp.abs(d) ** 2))
+
+
 class VMC_SR_netket(nk.driver.VMC_SR):
     """
     netket's VMC_SR, configured from the Hydra setup dict. Extra setup keys (both off by default; only the SR
@@ -43,10 +59,17 @@ class VMC_SR_netket(nk.driver.VMC_SR):
                    energy F = <H> + T <log |psi|^2>, i.e. local energies + T * 2 Re log psi(x), with
                    T = T0 (1 - step / n) -> 0. Exact for normalized states (autoregressive), where the gradient
                    of <log |psi|^2> needs no normalization term.
+        trust      {"c": c, "window": w, "warmup": n}: adaptive trust region against single-step "kicks" (a rare
+                   sample with a huge local energy driving one huge SR step). The Fisher norm
+                   q = <|O dp - <O dp>|^2> of each update is compared with the median of the last w steps; when
+                   q > c * median (after n steps) the update is scaled down to that norm. The direction is untouched.
     """
 
     _eloc_clip: float | None = struct.field(serialize=False, default=None)
     _anneal: dict | None = struct.field(serialize=False, default=None)
+    _trust: dict | None = struct.field(pytree_node=False, serialize=False, default=None)
+    _q_hist: list | None = struct.field(pytree_node=False, serialize=False, default=None)
+    trust_info: dict | None = struct.field(pytree_node=False, serialize=False, default=None)
 
     def __init__(
         self,
@@ -63,6 +86,7 @@ class VMC_SR_netket(nk.driver.VMC_SR):
         momentum = cleaned_setup.pop("momentum", momentum)
         eloc_clip = cleaned_setup.pop("eloc_clip", None)
         anneal = cleaned_setup.pop("anneal", None)
+        trust = cleaned_setup.pop("trust", None)
 
         super().__init__(
             hamiltonian=hamiltonian,
@@ -74,6 +98,8 @@ class VMC_SR_netket(nk.driver.VMC_SR):
         )
         self._eloc_clip = eloc_clip
         self._anneal = anneal
+        self._trust = trust
+        self._q_hist = []
 
     @property
     def temperature(self):
@@ -81,6 +107,29 @@ class VMC_SR_netket(nk.driver.VMC_SR):
         return anneal_temperature(self._anneal, self.step_count)
 
     def compute_loss_and_update(self):
+        stats, dp = self._loss_and_update()
+        if self._trust and not isinstance(self.state, FullSumState):
+            dp = self._trust_region(dp)
+        return stats, dp
+
+    def _trust_region(self, dp):
+        t = self._trust
+        st = self.state
+        q = fisher_norm(st._apply_fun, st.parameters, st.model_state,
+                        st.samples.reshape(-1, st.samples.shape[-1]), dp)
+        hist = self._q_hist
+        scale = 1.0
+        if len(hist) >= int(t.get("warmup", 20)):
+            cap = float(t.get("c", 4.0)) * float(np.median(hist))
+            if q > cap > 0:
+                scale = (cap / q) ** 0.5
+                dp = jax.tree_util.tree_map(lambda x: x * scale, dp)
+        hist.append(q)
+        del hist[:-int(t.get("window", 50))]
+        self.trust_info = {"q": q, "scale": scale}
+        return dp
+
+    def _loss_and_update(self):
         T = self.temperature
         if (not self._eloc_clip and T <= 0) or isinstance(self.state, FullSumState):
             return super().compute_loss_and_update()
