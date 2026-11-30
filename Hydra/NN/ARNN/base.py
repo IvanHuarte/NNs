@@ -33,6 +33,10 @@ The base class adds
       equivariance of the unmasked backbone.
     - the per-site conditionals NetKet's ARDirectSampler asks for, and the
       per-unit ones used by Hydra's ARSampler (one network pass per unit).
+    - normalize=False drops the softmax: log psi = 1/2 sum_u logit(u | <u)
+      + i phase, the same causal network as an unnormalized ansatz (no exact
+      sampling: use an MCMC sampler). It separates the causal architecture
+      from the normalization of the conditionals.
 
 All the fields have defaults (flax dataclasses are not keyword-only).
 """
@@ -86,6 +90,7 @@ class ARModule(nn.Module):
     phase: str = "conditional"
     irrep: tuple = (0, 0)  # momentum (n_y, n_x) of the "full" phase, k = 2 pi n / L
     head_layers: int = 1
+    normalize: bool = True  # False: unnormalized causal ansatz, MCMC sampling only
 
     # ---------------------------------------------------------------- layout
     def unit_shape(self):
@@ -181,13 +186,20 @@ class ARModule(nn.Module):
         c_up = c_up[..., None]
         return (c_up + o_up <= n_up) & (n_before - c_up + (g.m - o_up) <= n_dn)
 
-    def log_unit_probs(self, x):
-        """Normalized log p(u | <u) (B, U, K) and the conditional phases (or None)."""
+    def _unit_logits(self, x):
+        """Unit logits (B, U, K) from the causal pass, the conditional phases (or None) and the Sz mask."""
         g = self.grid()
         x = self._flat(x)
         H, W = self.lattice_size
         logits, cph = self._forward(x.reshape(-1, H, W).astype(DTYPE), True)
-        allowed = self._allowed(x, g)
+        return logits, cph, self._allowed(x, g)
+
+    def log_unit_probs(self, x):
+        """Normalized log p(u | <u) (B, U, K) and the conditional phases (or None)."""
+        if not self.normalize:
+            raise ValueError(f"{type(self).__name__}(normalize=False) is an unnormalized ansatz: "
+                             "it has no conditionals to sample from, use an MCMC sampler")
+        logits, cph, allowed = self._unit_logits(x)
         if allowed is not None:
             logits = jnp.where(allowed, logits, jnp.asarray(NEG, logits.dtype))
         logp = jax.nn.log_softmax(logits, axis=-1)
@@ -199,7 +211,10 @@ class ARModule(nn.Module):
         """log psi (B,), complex."""
         g = self.grid()
         x = self._flat(x)
-        logp, cph = self.log_unit_probs(x)
+        if self.normalize:
+            logp, cph = self.log_unit_probs(x)
+        else:
+            logp, cph, _ = self._unit_logits(x)  # an MCMC sampler stays inside the Sz sector
         o = self._outcomes(x, g)[..., None]
         log_psi = 0.5 * jnp.take_along_axis(logp, o, -1)[..., 0].sum(-1)
         phase = jnp.zeros_like(log_psi)
@@ -219,8 +234,14 @@ class ARModule(nn.Module):
         return jnp.take_along_axis(logp, o, -1)[..., 0].sum(-1)
 
     def log_abs2(self, x):
-        """log |psi(x)|^2 = log p(x) (the phase does not enter)."""
-        return self.log_mixture(x)
+        """log |psi(x)|^2 = log p(x) (the phase does not enter); the sum of the unit logits if normalize=False."""
+        if self.normalize:
+            return self.log_mixture(x)
+        g = self.grid()
+        x = self._flat(x)
+        logits, _, _ = self._unit_logits(x)
+        o = self._outcomes(x, g)[..., None]
+        return jnp.take_along_axis(logits, o, -1)[..., 0].sum(-1)
 
     def unit_conditional(self, x, index):
         """p(u = o | <u) (B, K) of the unit `index` (natural unit index)."""

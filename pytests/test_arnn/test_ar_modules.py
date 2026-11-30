@@ -417,3 +417,46 @@ def test_c4v_subgroup_mixture_is_normalized_and_invariant(sub):
     outside = [k for k in range(8) if k not in C4V_SUBGROUPS[sub]]
     lg = chunked(model, p, X[:, perms[outside[0]]], chunk=128)
     assert np.abs(lg.real - lp.real).max() > 1e-6  # not invariant beyond the subgroup
+
+
+# ------------------------------------------------------- unnormalized ansatz
+def test_unnormalized_ansatz():
+    """normalize=False: same parameters, log psi = 1/2 sum of the unit logits (the softmax normalizers dropped),
+    inside the translation (inherit) and Z2 wrappers too; no conditionals to sample from."""
+    N = 8
+    hi = hilbert(N, True)
+    X = jnp.asarray(hi.all_states())
+    for name, m in modules(hi, L24).items():
+        p = perturb(m.init(jax.random.PRNGKey(0), X[:2]))
+        u = m.clone(normalize=False)
+        lpu, _ = m.apply(p, X, method="log_unit_probs")
+        logits, _, _ = u.apply(p, X, method="_unit_logits")
+        o = np.asarray(m.apply(p, X, m.grid(), method="_outcomes"))[..., None]
+        lse = np.asarray(jax.nn.logsumexp(jnp.where(lpu > -1e3, logits, -jnp.inf), axis=-1)).sum(-1)
+        a, b = chunked(m, p, X), chunked(u, p, X)
+        assert np.allclose(b.real, 0.5 * np.take_along_axis(np.asarray(logits), o, -1)[..., 0].sum(-1)), name
+        assert np.allclose(b.real - a.real, 0.5 * lse), name
+        assert np.allclose(b.imag, a.imag), name
+        assert abs(np.exp(2 * b.real).sum() - 1) > 1e-3, name
+        assert np.allclose(u.apply(p, X, method="log_abs2"), 2 * b.real), name
+        with pytest.raises(ValueError, match="unnormalized"):
+            u.apply(p, X[:2], method="log_unit_probs")
+    from Hydra.NN import OutputHead, Sequivariant
+
+    core = ARViT2D(hilbert=hi, lattice_size=L24, token_size=(1, 2), embedding_d=8, n_heads=2, n_blocks=1,
+                   phase="none", normalize=False)
+    phase = Sequivariant(SeqV=(ViT2D(token_size=(1, 2), embedding_d=8, n_heads=2, n_blocks=1, n_ffn_layers=1),
+                               OutputHead(d_model=8)), irrep=(0, 0), phase_mode="angle", coset=(1, 2))
+    split = ARSplit(Modulus=core, Phase=phase, lattice_size=L24)
+    net = ARZ2(Z2Wrap=ARTraslation(TWrap=split, lattice_size=L24, phase_mode="inherit"))
+    model = ARNNWrapper(ARNN=net, hilbert=hi, lattice_size=L24)
+    p = perturb(model.init(jax.random.PRNGKey(0), jnp.ones((1, 8))), s=0.2)
+    lp = chunked(model, p, X)
+    assert abs(np.exp(2 * lp.real).sum() - 1) > 1e-3
+    for t in [(0, 1), (1, 0), (1, 3)]:
+        Xt = jnp.roll(X.reshape(-1, *L24), t, axis=(1, 2)).reshape(-1, 8)
+        lpt = chunked(model, p, Xt)
+        assert np.abs(lpt.real - lp.real).max() < 1e-10
+        assert np.abs(np.exp(1j * (lpt.imag - lp.imag)) - 1).max() < 1e-8
+    lpf = chunked(model, p, -X)
+    assert np.abs(np.exp(1j * (lpf - lp)) - 1).max() < 1e-8
