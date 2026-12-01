@@ -142,6 +142,26 @@ def make_vstate(sampler, model, sampler_setup, n_samples, key):
     )
 
 
+STAGE_SWEEPS = 20  # thermalization sweeps after a stage change (chains carried over)
+
+
+def carry_chains(vstate, sampler_state, n_sweeps=STAGE_SWEEPS):
+    """
+    Stage change: the new vstate keeps the chain configurations of the previous
+    stage and thermalizes them for `n_sweeps` before its first step. Fresh random
+    chains with n_discard_per_chain = 0 make the first steps of the new stage use
+    unthermalized samples (energy drop at the switch).
+    """
+    old = getattr(sampler_state, "σ", None)
+    new = getattr(vstate.sampler_state, "σ", None)
+    if old is None or new is None or old.shape != new.shape:
+        print("Stage change: chains not carried over (sampler state differs)")
+    else:
+        vstate.sampler_state = vstate.sampler_state.replace(σ=old)
+        print(f"Stage change: chains carried over, {n_sweeps} thermalization sweeps")
+    vstate.sample(n_discard_per_chain=n_sweeps)
+
+
 def build_callbacks(cfg, sim_config, H, N, ed, labels, paths, total_epochs, stage_epochs):
     callback_setup = cfg.sim["callback"]
     checkpoint = callback_setup["checkpoint"]
@@ -240,8 +260,10 @@ def _train_periods(cfg, hydra, vstate, H_jax, schedule, ds_schedule, ds_info, ca
             keeper = next((c for c in callback_objects if hasattr(c, "stage_end_params")), None)
             params = keeper.stage_end_params(vstate) if keeper else vstate.parameters
             hydra.arch_evol(params)  # n_stage + 1
+            chains = vstate.sampler_state
             vstate = make_state(hydra.model, eon=schedule.eon)
             vstate.parameters = hydra.weight_transplantation(vstate.parameters)
+            carry_chains(vstate, chains)
             schedule.update_eon_code2path(hydra.get_code2path(vstate.parameters))
             _hook(callback_objects, "new_stage", schedule.eon)
     return vstate, vmc_builder

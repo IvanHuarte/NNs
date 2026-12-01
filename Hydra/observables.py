@@ -1,4 +1,5 @@
 import itertools
+import math
 import sys
 
 import jax
@@ -6,7 +7,6 @@ import jax.numpy as jnp
 import netket as nk
 import netket.experimental as nkx
 import numpy as np
-from netket.operator.spin import sigmaz
 
 # Vstate calculations
 
@@ -22,40 +22,44 @@ def renyi_vs(vstate):
     return vstate.expect(renyi).mean
 
 
-def M_vs(vstate):
+def neel_sign(N):
+    """(-1)^(x + y) on an L x L lattice (sites row-major); (-1)^i if N is not a square."""
+    L = math.isqrt(N)
+    i = np.arange(N)
+    return (-1.0) ** (i // L + i % L) if L * L == N else (-1.0) ** i
+
+
+def _magnetizations_vs(vstate):
     """
-    First magnetization momentum (Ferro)
+    <m>, <ms>, <m^2>, <ms^2> per site from the samples (sigma = +-1): the
+    operators are diagonal, so the Monte Carlo estimate is the sample mean of
+    m(sigma) = sum_i sigma_i / N and ms(sigma) = sum_i eps_i sigma_i / N.
     """
     N = vstate.hilbert.size
-    magn = sum([sigmaz(vstate.hilbert, i) / N for i in range(N)])
-    return vstate.expect(magn).mean.real
+    s = jnp.asarray(vstate.samples).reshape(-1, N).astype(jnp.float32)
+    m = s.mean(axis=1)
+    ms = s @ jnp.asarray(neel_sign(N), dtype=jnp.float32) / N
+    return m.mean(), ms.mean(), (m**2).mean(), (ms**2).mean()
+
+
+def M_vs(vstate):
+    """First magnetization momentum (Ferro)"""
+    return _magnetizations_vs(vstate)[0]
 
 
 def M2_vs(vstate):
-    """
-    Second magnetization momentum (Ferro)
-    """
-    N = vstate.hilbert.size
-    magn2 = sum([sigmaz(vstate.hilbert, i) / N for i in range(N)])
-    return vstate.expect(magn2 @ magn2).mean.real
+    """Second magnetization momentum (Ferro)"""
+    return _magnetizations_vs(vstate)[2]
 
 
 def Ms_vs(vstate):
-    """
-    First staggered magnetization momentum (AntiFerro)
-    """
-    N = vstate.hilbert.size
-    magn_s = sum([(-1) ** i * sigmaz(vstate.hilbert, i) / N for i in range(N)])
-    return vstate.expect(magn_s).mean.real
+    """First staggered magnetization momentum (AntiFerro, Neel sign)"""
+    return _magnetizations_vs(vstate)[1]
 
 
 def Ms2_vs(vstate):
-    """
-    Second staggered magnetization momentum (AntiFerro)
-    """
-    N = vstate.hilbert.size
-    magn_s2 = sum([(-1) ** i * sigmaz(vstate.hilbert, i) / N for i in range(N)])
-    return vstate.expect(magn_s2 @ magn_s2).mean.real
+    """Second staggered magnetization momentum (AntiFerro, Neel sign)"""
+    return _magnetizations_vs(vstate)[3]
 
 
 def calc_all_observables_vs(vstate):
@@ -63,10 +67,7 @@ def calc_all_observables_vs(vstate):
         S_renyi = float(renyi_vs(vstate))
     else:
         S_renyi = None
-    m = M_vs(vstate)
-    ms = Ms_vs(vstate)
-    m2 = M2_vs(vstate)
-    ms2 = Ms2_vs(vstate)
+    m, ms, m2, ms2 = _magnetizations_vs(vstate)
 
     return S_renyi, float(m), float(ms), float(m2), float(ms2)
 
@@ -108,7 +109,7 @@ def Ms_ED(state):
     """<Ms> magnetización staggered media por sitio"""
     N = int(np.log2(len(state)))
     sigma_z = 2 * compute_spin_matrices(N)
-    staggered = (-1) ** np.arange(N)
+    staggered = neel_sign(N)
     probs = np.abs(state) ** 2
     Ms_exp = np.sum(probs[:, None] * (sigma_z * staggered), axis=0).mean()
     return float(Ms_exp)
@@ -119,7 +120,7 @@ def Ms2_ED(state):
     N = int(np.log2(len(state)))
     sigma_z = 2 * compute_spin_matrices(N)
     probs = np.abs(state) ** 2
-    staggered = (-1) ** np.arange(N)
+    staggered = neel_sign(N)
 
     sigma_z_stag = sigma_z * staggered  # shape (2^N, N)
     corr = (
@@ -132,7 +133,7 @@ def Ms2_ED(state):
 def calc_all_observables_ED(state):
 
     N = int(np.log2(len(state)))
-    staggered = (-1) ** np.arange(N)
+    staggered = neel_sign(N)
 
     sigma_z = 2 * compute_spin_matrices(N)
     probs = np.abs(state) ** 2
