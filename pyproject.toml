@@ -53,9 +53,10 @@ dev = [
 [tool.ruff]
 line-length = 88
 target-version = "py312"
-# Notebooks keep their own layout; force-exclude makes the pre-commit hook
-# (which passes file names explicitly) respect the exclusion too.
-extend-exclude = ["*.ipynb"]
+# Notebooks and the code examples of the Markdown documents keep their own
+# layout; force-exclude makes the pre-commit hook (which passes file names
+# explicitly) respect the exclusion too.
+extend-exclude = ["*.ipynb", "*.md"]
 force-exclude = true
 
 [tool.ruff.lint]
