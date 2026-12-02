@@ -10,7 +10,6 @@ import argparse
 import json
 import os
 import sys
-from pathlib import Path
 
 from Hydra.label_utils import labels_from_artifact
 

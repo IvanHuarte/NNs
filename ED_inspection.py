@@ -65,7 +65,7 @@ for size in sizes:
         print(f"\n************************ {cm_model_name} ************************")
         print(f"Size: {size}")
         print(f"Parameters: \n{params}")
-        print(f"*************************************************************\n")
+        print("*************************************************************\n")
 
         cm_model = model_factory.get_model()
         cm, S_operators = cm_model.cm, model_factory.S_operators

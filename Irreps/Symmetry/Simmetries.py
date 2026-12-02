@@ -25,7 +25,7 @@ class Traslation:
         self.N = lattice_size[self.axis]
         self.character = lambda q, n: jnp.exp(2.0j * jnp.pi * q * n / self.N)
 
-        assert self.N != 1, f"Group size too low. N = 1"
+        assert self.N != 1, "Group size too low. N = 1"
 
     @partial(jax.jit, static_argnums=0)
     def operation(self, configuration):
@@ -65,7 +65,7 @@ class Cn:
         self.N = n
         self.character = lambda q, m: jnp.exp(2.0j * jnp.pi * q * m / n)
 
-        assert self.N != 1, f"Group size too low. N = 1"
+        assert self.N != 1, "Group size too low. N = 1"
         assert all(L != 1 for L in self.lattice_size)
 
         if n == 4:
@@ -87,7 +87,7 @@ class Refl_H:
         self.N = 2
         self.character = lambda k, m: 1 if k == 0 else (-1) ** m
 
-        assert self.N != 1, f"Group size too low. N = 1"
+        assert self.N != 1, "Group size too low. N = 1"
         assert all(L != 1 for L in self.lattice_size)
 
     def operation(self, configuration):
@@ -106,7 +106,7 @@ class Refl_V:
         self.N = 2
         self.character = lambda k, m: 1 if k == 0 else (-1) ** m
 
-        assert self.N != 1, f"Group size too low. N = 1"
+        assert self.N != 1, "Group size too low. N = 1"
         assert all(L != 1 for L in self.lattice_size)
 
     def operation(self, configuration):
@@ -125,7 +125,7 @@ class Refl_D:
         self.N = 2
         self.character = lambda k, m: 1 if k == 0 else (-1) ** m
 
-        assert self.N != 1, f"Group size too low. N = 1"
+        assert self.N != 1, "Group size too low. N = 1"
         assert all(L != 1 for L in self.lattice_size)
 
     def operation(self, configuration):
@@ -144,7 +144,7 @@ class Refl_AD:
         self.N = 2
         self.character = lambda k, m: 1 if k == 0 else (-1) ** m
 
-        assert self.N != 1, f"Group size too low. N = 1"
+        assert self.N != 1, "Group size too low. N = 1"
         assert all(L != 1 for L in self.lattice_size)
 
     def operation(self, configuration):

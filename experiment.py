@@ -1,10 +1,6 @@
 #!/home/ihuarte/Escritorio/Ivan/NNs/.venv/bin/python
 
-import jax
-import jax.nn
 import jax.numpy as jnp
-import jax.numpy.linalg as jla
-import jax.typing
 import netket as nk
 import numpy as np
 import numpy.linalg
@@ -24,9 +20,8 @@ cmap = colors.LinearSegmentedColormap.from_list(
 
 matplotlib.rcParams["font.size"] = 12
 
-from Irreps.utils import svds_orth
 from CouplingModel import ModelFactory
-from Irreps.SymmBuilder import SymmGroup, _all_idx_combinations
+from Irreps.SymmBuilder import SymmGroup
 
 path = str(Path(__file__).resolve().parent) + "/Irreps/"
 with open(path + "config.json", "r") as f:
@@ -65,7 +60,7 @@ for params in model_factory.get_params():
     print(f"\n************************ {cm_model_name} ************************")
     print(f"Size: {size}")
     print(f"Parameters: \n{params}")
-    print(f"*************************************************************\n")
+    print("*************************************************************\n")
 
     cm_model = model_factory.get_model()
     cm, S_operators = cm_model.cm, model_factory.S_operators

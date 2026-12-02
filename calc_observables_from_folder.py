@@ -3,7 +3,7 @@
 import os
 import argparse
 import json
-import netket as nk
+import netket as nk  # noqa: F401, importing netket turns on jax x64
 import numpy as np
 import jax
 

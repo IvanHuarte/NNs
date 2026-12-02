@@ -1,10 +1,8 @@
-import jax
 import jax.numpy as jnp
-import flax
 import ast
 
 from Hydra.schedule import SCHEDULES
-from Hydra.utils import print_tree
+from Hydra.utils import print_tree  # noqa: F401, loads netket, which turns on jax x64
 
 
 def get_schedule_label(setup):

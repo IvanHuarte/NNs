@@ -2,13 +2,10 @@
 
 import json
 from pathlib import Path
-import sys
 
 import jax.numpy as jnp
-import jax.numpy.linalg as jla
 import netket as nk
 import numpy as np
-import scipy as sp
 import matplotlib
 import matplotlib.pyplot as plt
 import matplotlib.colors as colors
@@ -22,7 +19,7 @@ matplotlib.rcParams["font.size"] = 12
 
 from CouplingModel import ModelFactory
 from Irreps.SymmBuilder import SymmGroup, _all_idx_combinations
-from Irreps.utils import estimate_dim_q, build_irrep_basis
+from Irreps.utils import build_irrep_basis
 
 path = str(Path(__file__).resolve().parent) + "/"
 with open(path + "config.json", "r") as f:
@@ -63,7 +60,7 @@ for size in sizes:
         print(f"\n************************ {cm_model_name} ************************")
         print(f"Size: {size}")
         print(f"Parameters: \n{params}")
-        print(f"*************************************************************\n")
+        print("*************************************************************\n")
 
         cm_model = model_factory.get_model()
         cm, S_operators = cm_model.cm, model_factory.S_operators
@@ -104,7 +101,7 @@ for size in sizes:
             print("|| [H, P] v || =", np.linalg.norm(lhs - rhs))
 
             # -------- construir base de la irrep --------
-            print(f"Building irrep basis...")
+            print("Building irrep basis...")
             Qq = build_irrep_basis(projector, D)
             dim_q = Qq.shape[1]
             irrep_dim[q_vector] = dim_q

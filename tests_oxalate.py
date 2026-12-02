@@ -1,19 +1,9 @@
 #!/home/ihuarte/Escritorio/Ivan/NNs/.venv/bin/python
-import numpy as np
 import jax
 
 jax.config.update("jax_enable_x64", True)
-import os
-import argparse
 import json
-import sys
-import pathlib
-import orbax.checkpoint as ocp
 
-from Hydra.observables import modphase
-from Hydra.dynamic_plots import plot_modphase
-from Hydra.callback.utils import checkpoint_callback
-from Hydra.saveNload import load_vstate
 
 # Añadir el directorio chebyoxa al path
 

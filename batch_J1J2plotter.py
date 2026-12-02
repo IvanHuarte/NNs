@@ -15,7 +15,6 @@ import multiprocessing as mp
 import gc
 
 import numpy as np
-import matplotlib
 import matplotlib.pyplot as plt
 
 # ---------------------------

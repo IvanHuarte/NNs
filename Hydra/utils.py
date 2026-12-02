@@ -1,5 +1,4 @@
 import os
-import sys
 import json
 
 from pathlib import Path
@@ -8,8 +7,7 @@ from copy import deepcopy
 import numpy.typing as npt
 import jax
 import jax.numpy as jnp
-import optax
-import netket as nk
+import netket as nk  # noqa: F401, importing netket turns on jax x64
 from jax._src.typing import Array, ArrayLike
 
 

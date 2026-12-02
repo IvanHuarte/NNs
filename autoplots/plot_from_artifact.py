@@ -1,5 +1,4 @@
 import os
-import sys
 
 from .plots.energyVSirrep import energyVSirrep
 from .utils import classify, main_artifacts_filtering

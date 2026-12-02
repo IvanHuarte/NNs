@@ -148,7 +148,7 @@ def test_users_reference_architecture_with_cnn(capsys):
     }
     STORAGE["CNN"] = storage_cnn
     try:
-        h = hydra(
+        hydra(
             {
                 "SplitTraining": {
                     "Transversal": {"CNN": {}, "MLP": {}},

@@ -3,7 +3,6 @@
 import netket as nk
 import numpy as np
 import jax
-import jax.numpy as jnp
 
 jax.config.update("jax_enable_x64", True)
 import os
@@ -36,7 +35,7 @@ def get_nk_graph(cm_name, size, pbc=True):
 sys.path.append(str(Path(__file__).resolve().parent.parent / "chebyoxa"))
 sys.path.append(str(Path(__file__).resolve().parent.parent / "ATMOS_VA"))
 import chebyoxa.utils as utils
-from chebyoxa_functions import *
+from chebyoxa_functions import *  # noqa: F403, module outside the repository
 
 parser = argparse.ArgumentParser()
 parser.add_argument(
@@ -105,7 +104,7 @@ if not os.path.isfile(artifact["_artifacts"]["parameters"]) and not os.path.isdi
 vstate = load_vstate(artifact)
 
 if os.path.isfile(write + file_ED):
-    print(f"SSF ED already done!")
+    print("SSF ED already done!")
     exact_diag = False
 
 # Calculate correlations and structure factor
@@ -113,7 +112,7 @@ correlations_list = []
 
 corr_NN = correlations_vstate(vstate)
 correlations_list.append(corr_NN)
-print(f"vstate correlations DONE\n\n")
+print("vstate correlations DONE\n\n")
 
 
 if exact_diag:
@@ -121,14 +120,14 @@ if exact_diag:
     x_ED = np.loadtxt(x_ED_path, dtype="complex")
     corr_ED = correlations_ED(size, x_ED)
     correlations_list.append(corr_ED)
-    print(f"ED correlations DONE\n\n")
+    print("ED correlations DONE\n\n")
 
 art_label = ["OPT", "ED"]
 artifact["_artifacts"]["SSF"] = {}
 
 for i, corr in enumerate(correlations_list):
     print(SSF_label[i])
-    SSF = calculate_structure_factor(corr, graph, direct_qs, qs_mapping, N_Q_A, N_Q_B)
+    SSF = calculate_structure_factor(corr, graph, direct_qs, qs_mapping, N_Q_A, N_Q_B)  # noqa: F405
     np.savetxt(write + files[i], SSF)
     print("Done\n\n")
 

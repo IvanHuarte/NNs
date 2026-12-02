@@ -6,13 +6,11 @@ import json
 import matplotlib.pyplot as plt
 import matplotlib.transforms as mtransforms
 from matplotlib import patches
-import matplotlib.colors as mcolors
 import netket as nk
 import numpy as np
 import jax
 
 jax.config.update("jax_enable_x64", True)
-import json
 import seaborn as sns
 import sys
 from pathlib import Path
@@ -58,7 +56,7 @@ if "ED" in artifact["_artifacts"]["SSF"]:
 else:
     ssf_ED_path = None
 
-write_folder_fig = write_folder + f"SSF_plots/"
+write_folder_fig = write_folder + "SSF_plots/"
 if not os.path.exists(write_folder_fig):
     os.makedirs(write_folder_fig)
 

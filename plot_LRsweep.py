@@ -10,7 +10,6 @@ import argparse
 import re
 import glob
 import json
-from pathlib import Path
 
 fontsize_txt = 12
 fontsize_ticks = 15

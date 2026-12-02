@@ -1,7 +1,6 @@
 #!/home/ihuarte/Escritorio/Ivan/NNs/.venv/bin/python
 
 import json
-import sys
 from pathlib import Path
 
 import jax

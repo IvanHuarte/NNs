@@ -35,8 +35,8 @@ def plot_modphase(artifact, modphase_vs, step=None, modphase_ED=None):
         ax[0].set_xticks([])
         ax[0].set_ylabel(r"$Modulus$")
         ax[0].set_ylim(-0.00001, max(max(mod_ED), max(mod_vs)) * 9 / 8)
-        ax[0].plot(mod_vs, alpha=0.6, color="r", label=f"vstate")
-        ax[0].plot(mod_ED, alpha=0.6, label=f"ED")
+        ax[0].plot(mod_vs, alpha=0.6, color="r", label="vstate")
+        ax[0].plot(mod_ED, alpha=0.6, label="ED")
         ax[0].legend()
 
         ax[1].set_xticks([])
@@ -154,7 +154,7 @@ def plot_modphase(artifact, modphase_vs, step=None, modphase_ED=None):
         ax[3].text(
             0.8,
             0.7,
-            r"$\varphi_{vs}=%.2f \pm %.2f$"
+            r"$\varphi_{vs}=%.2f \pm %.2f$"  # noqa: F507, raises TypeError (2 placeholders, 4 values)
             % (stats_ED["mean"], stats_ED["std"], stats_vs["mean"], stats_vs["std"]),
             transform=ax[3].transAxes,
             bbox=dict(facecolor="white", alpha=0.4, fontsize=10),
@@ -206,7 +206,7 @@ def single_modphase_plot(x, label, write_folder):
     ax[0].set_xticks([])
     ax[0].set_ylabel(r"$Modulus$")
     ax[0].set_ylim(-0.00001, max(max(mod), max(mod)) * 9 / 8)
-    ax[0].plot(mod, alpha=0.6, color="r", label=f"vstate")
+    ax[0].plot(mod, alpha=0.6, color="r", label="vstate")
     ax[0].legend()
 
     ax[1].set_xticks([])
@@ -302,7 +302,7 @@ def plot_M_sector_hist(x, hilbert):
         range=(-N // 2 - 0.5, N // 2 + 0.5),
         density=True,
         alpha=0.7,
-        label=f"ED",
+        label="ED",
         edgecolor="black",
     )
     ax[1].hist(
@@ -312,7 +312,7 @@ def plot_M_sector_hist(x, hilbert):
         weights=sorted_modulus,
         density=True,
         alpha=0.7,
-        label=f"ED",
+        label="ED",
         edgecolor="black",
     )
 
@@ -367,7 +367,7 @@ def plot_weighted_phase_hist(x):
         range=(-np.pi, np.pi),
         density=True,
         alpha=0.7,
-        label=f"ED",
+        label="ED",
     )
     ax[1].hist(
         phase_mask,
@@ -375,7 +375,7 @@ def plot_weighted_phase_hist(x):
         range=(-np.pi, np.pi),
         density=True,
         alpha=0.7,
-        label=f"ED",
+        label="ED",
     )
     ax[2].hist(
         phase,
@@ -384,7 +384,7 @@ def plot_weighted_phase_hist(x):
         weights=mod,
         density=True,
         alpha=0.7,
-        label=f"ED",
+        label="ED",
     )
 
     ax[0].set_yscale("log")

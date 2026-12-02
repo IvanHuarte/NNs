@@ -349,7 +349,7 @@ class LongRangeModel(CouplingModel):
                 )
 
         else:
-            raise AttributeError(f"Error in lattice boundary conditions")
+            raise AttributeError("Error in lattice boundary conditions")
 
         return norm
 
@@ -505,18 +505,18 @@ class AnisotropicModel(CouplingModel):
         ]
 
         if len(field[0]) != len(field[1]):
-            raise ValueError(f"Both field components must have the same lenght")
+            raise ValueError("Both field components must have the same lenght")
 
         if not all(N_dx_in_pairs):
             raise ValueError(
-                f"Lenght of couplings[i] must match the number of dx_vectors within"
-                f"'lattice.pairs[i]'"
+                "Lenght of couplings[i] must match the number of dx_vectors within"
+                "'lattice.pairs[i]'"
             )
 
         if not all(ops_per_coupling):
             raise ValueError(
-                f"Shapes of 'couplings' and 'coupling_operators' must match. There must "
-                f"be as many couplings as operators "
+                "Shapes of 'couplings' and 'coupling_operators' must match. There must "
+                "be as many couplings as operators "
             )
 
 

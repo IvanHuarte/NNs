@@ -195,19 +195,19 @@ class OrbitDiagonalizer:
         basis = {}
         for q_vector in q_vectors:
             print(f"Diagonalizing for q_vector: {q_vector}...")
-            print(f"Building irrep basis...")
+            print("Building irrep basis...")
             basis = self.build_irrep_basis(q_vector)
             print(f"Basis size for q_vector {q_vector}: {len(basis)}")
             if sanity_check:
                 print(f"\nPerforming sanity check for q_vector {q_vector}...\n")
                 self.sanity_check(basis)
 
-            print(f"Building H_q")
+            print("Building H_q")
             H_q = self.build_H_q_sparse(hamiltonian, basis)
             print(f"H_q shape: {H_q.shape}")
-            print(f"Diagonalizing H_q...")
+            print("Diagonalizing H_q...")
             evals, evecs = sp.linalg.eigh(H_q)
-            print(f"Diagonalization complete for q_vector\n")
+            print("Diagonalization complete for q_vector\n")
             print(f"Eigenvalues for q_vector {q_vector}: {evals[:5]}...\n")
             eigvals[q_vector] = evals
             eigvecs[q_vector] = evecs

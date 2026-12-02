@@ -8,7 +8,6 @@ jax.config.update("jax_enable_x64", True)
 import os
 import argparse
 import json
-import sys
 import pathlib
 import orbax.checkpoint as ocp
 
@@ -129,7 +128,7 @@ for step, path in zip(steps, checkPath):
 
 
 fig2, ax2 = checkpoint_callback(artifact, steps, energy, vscore, path_artifact)
-file_path = write_folder + f"Callback_checkpoint_" + sim_label
+file_path = write_folder + "Callback_checkpoint_" + sim_label
 figure_path = file_path + ".jpeg"
 
 fig2.tight_layout()
