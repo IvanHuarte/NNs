@@ -32,6 +32,7 @@ class ARCNN(ARModule):
     unit: tuple = (1, 1)
     causal_pool: bool = True
     global_embed: bool = True  # causal mix of the full earlier units (no blind spots, see ARCvT3)
+    start_init: float = 0.02  # std of the first unit's start vector at init (see ARCvT3)
     activation: str = "swish"
 
     def unit_shape(self):
@@ -62,7 +63,7 @@ class ARCNN(ARModule):
                 strict = rank_mask(g.rank, g.rank, strict=True) if causal else None
                 h = h + MaskedAffinity(g.grid, name="global_embed")(e, strict).reshape(h.shape)
             if i == 0 and causal:  # learned start for the first unit (it sees no spin): see ARCvT3
-                start = self.param("start", nn.initializers.normal(0.02), (C,), DTYPE)
+                start = self.param("start", nn.initializers.normal(self.start_init), (C,), DTYPE)
                 h = h + jnp.asarray((urank == 0)[None, :, :, None], DTYPE) * start
             if self.causal_pool:
                 p = CausalMeanPool(C, name=f"ConvBlock_{i}_pool")(h.reshape(B, Hu * Wu, C), pool_mask)

@@ -15,10 +15,20 @@ circulant weight alpha(q - p) per head, masked with the token ranks:
 Causal embedding (the residual stream of token p must never carry its own
 spins), `embed`:
     "mix"    h_p = start + sum_{q : rank q < rank p} alpha_0(q - p) E x_q
-             (a strict masked circulant mixing of the token embeddings)
+             (a strict masked circulant mixing of the token embeddings;
+             start_mode "all": start on every token, "first": on the first
+             unit of the causal pass only, as ARCvT3)
     "shift"  h_p = E x_{prev(p)}, start for the first token (the decoder
              "shift right" of language models, prev = previous in the order)
 Blocks are ViT2D's (pre-norm attention + MLP, residuals) with inclusive masks.
+
+The first unit sees no spin, so the first LayerNorm of its residual stream
+normalizes the learned start vector alone, and the log-derivatives through it
+scale as 1/|start|. With a small start (start_init 0.02, |start| ~ 0.1) those
+few directions dominate the QGT (diagonal 1e1-1e3 against ~1e-2 for the rest of
+the network) and SR, which barely moves stiff directions, keeps |start| small.
+start_init ~ 1 keeps them O(1); use it with start_mode "first", so that a large
+start does not swamp the embeddings of the other tokens.
 
 Unmasked (phase "full"), the same weights give a token-translation
 equivariant network (with "shift" it is exactly ViT2D's architecture), whose
@@ -65,6 +75,8 @@ class ARViT2D(ARModule):
     n_blocks: int = 2
     n_ffn_layers: int = 1
     embed: str = "mix"
+    start_init: float = 0.02  # std of the start vector at init (see the module docstring)
+    start_mode: str = "all"  # "mix" embedding: start on every token ("all") or on the first unit ("first")
 
     def unit_shape(self):
         return tuple(self.token_size)
@@ -75,11 +87,17 @@ class ARViT2D(ARModule):
         B = x.shape[0]
         tok = x.reshape(B, -1)[:, g.sites]  # (B, U, m), patch order
         e = nn.Dense(self.embedding_d, dtype=DTYPE, param_dtype=DTYPE, name="Dense_0")(tok)
-        start = self.param("start", nn.initializers.normal(0.02), (self.embedding_d,), DTYPE)
+        start = self.param("start", nn.initializers.normal(self.start_init), (self.embedding_d,), DTYPE)
 
         if self.embed == "mix":
+            if self.start_mode not in ("all", "first"):
+                raise ValueError(f"start_mode={self.start_mode!r}, expected 'all' or 'first'")
             strict = rank_mask(g.rank, g.rank, strict=True) if causal else None
-            h = MaskedAffinity(g.grid, name="causal_embed")(e, strict) + start
+            h = MaskedAffinity(g.grid, name="causal_embed")(e, strict)
+            if self.start_mode == "all":
+                h = h + start
+            elif causal:  # "first": the unmasked pass stays token-translation equivariant
+                h = h + jnp.asarray((g.rank == 0)[None, :, None], DTYPE) * start
         elif causal:
             prev = g.order[g.rank - 1]  # previous unit in the order (garbage for the first)
             first = (g.rank == 0)[None, :, None]

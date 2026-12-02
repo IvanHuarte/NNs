@@ -123,6 +123,7 @@ class ARCvT3(ARModule):
     norm: str = "mixed"
     attn_out_proj: bool = False
     global_embed: bool = True  # causal mix of the full earlier tokens (no blind spots)
+    start_init: float = 0.02  # std of the first unit's start vector at init (LN: log-derivatives ~ 1/|start|)
 
     def unit_shape(self):
         return tuple(self.strides[0])
@@ -165,7 +166,7 @@ class ARCvT3(ARModule):
                 # the first unit sees no spin under the strict mask: without a learned start its features are
                 # the zero-init biases, and every LayerNorm of that zero-variance vector multiplies the gradient
                 # by 1/sqrt(eps) (|J| ~ 1e40 after the stack, VMC stuck at the uniform state)
-                start = self.param("start", nn.initializers.normal(0.02), (self.channels[0],), DTYPE)
+                start = self.param("start", nn.initializers.normal(self.start_init), (self.channels[0],), DTYPE)
                 first = jnp.asarray((urank == 0)[None, :, :, None], DTYPE)
                 h = h + first * start
             for j in range(self.n_CP_blocks[i]):

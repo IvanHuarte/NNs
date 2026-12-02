@@ -60,6 +60,8 @@ def modules(hi, L):
     return {
         "ARViT2D_mix": ARViT2D(hilbert=hi, lattice_size=L, token_size=(1, 2), embedding_d=8, n_heads=2,
                                n_blocks=1, phase="both"),
+        "ARViT2D_mix_first": ARViT2D(hilbert=hi, lattice_size=L, token_size=(1, 2), embedding_d=8, n_heads=2,
+                                     n_blocks=1, phase="both", start_init=1.0, start_mode="first"),
         "ARViT2D_shift_snake": ARViT2D(hilbert=hi, lattice_size=L, token_size=(1, 2), embedding_d=8,
                                        n_heads=2, n_blocks=1, embed="shift", order="snake"),
         "ARViT2D_site_hilbert": ARViT2D(hilbert=hi, lattice_size=L, token_size=(1, 1), embedding_d=8,
@@ -347,8 +349,8 @@ def _perturb_heads(params, s=0.1):
     return jax.tree_util.tree_map_with_path(f, params)
 
 
-@pytest.mark.parametrize("name", ["ARViT2D_mix", "ARViT2D_shift_snake", "ARCvT3", "ARCNN_diagonal", "ARMLP",
-                                  "ARCvT3_4x4_default"])
+@pytest.mark.parametrize("name", ["ARViT2D_mix", "ARViT2D_mix_first", "ARViT2D_shift_snake", "ARCvT3",
+                                  "ARCNN_diagonal", "ARMLP", "ARCvT3_4x4_default"])
 def test_jacobian_bounded_at_init(name):
     """d log|psi| / d theta stays O(1) at init for every parameter. A unit that sees no input (first unit under a
     strict mask) with zero-init biases fed LayerNorms a zero-variance vector: |J| ~ 1e40 and VMC never moved."""
@@ -367,7 +369,8 @@ def test_jacobian_bounded_at_init(name):
 
 
 # ----------------------------------------------------------------- no blind spots
-@pytest.mark.parametrize("name", ["ARViT2D_mix", "ARViT2D_shift_snake", "ARViT2D_site_hilbert", "ARCvT3",
+@pytest.mark.parametrize("name", ["ARViT2D_mix", "ARViT2D_mix_first", "ARViT2D_shift_snake", "ARViT2D_site_hilbert",
+                                  "ARCvT3",
                                   "ARCNN_diagonal", "ARMLP", "ARMLP_tokens", "ARCvT3_4x4", "ARCvT3_4x4_snake",
                                   "ARCvT3_4x4_hilbert"])
 def test_no_blind_spots(name):
@@ -460,3 +463,43 @@ def test_unnormalized_ansatz():
         assert np.abs(np.exp(1j * (lpt.imag - lp.imag)) - 1).max() < 1e-8
     lpf = chunked(model, p, -X)
     assert np.abs(np.exp(1j * (lpf - lp)) - 1).max() < 1e-8
+
+
+# ----------------------------------------------------------------- start vector scale
+@pytest.mark.parametrize("cls", ["ARViT2D", "ARCvT3"])
+def test_start_init_sets_the_weight_of_start_in_the_qgt(cls):
+    """The first unit sees no spin: a LayerNorm normalizes its start vector, so d log|psi| / d start ~ 1/|start|.
+    The default start_init 0.02 makes the start directions much stiffer than start_init 1 (on trained 6x6
+    ARViT2D states their QGT diagonal reached 1e3 against ~1e-2 for the rest). start_mode "first" puts start on
+    the first unit of the causal pass only, and leaves the unmasked pass (full phase) untouched."""
+    hi, L = hilbert(8, True), L24
+    X = jnp.asarray(hi.random_state(jax.random.PRNGKey(0), 64), jnp.float64)
+
+    def make(init, **kw):
+        if cls == "ARViT2D":
+            return ARViT2D(hilbert=hi, lattice_size=L, token_size=(1, 2), embedding_d=8, n_heads=2, n_blocks=1,
+                           phase="none", start_init=init, **kw)
+        return ARCvT3(hilbert=hi, lattice_size=L, n_CP_blocks=(1, 1), channels=(8, 8), attn_heads=(2, 2),
+                      strides=((1, 2), (1, 1)), phase="none", start_init=init)
+
+    def rms_start(m):
+        p = _perturb_heads(m.init(jax.random.PRNGKey(1), X[:2]))  # zero-init heads: no gradient below them
+        J = jax.jacrev(lambda q: m.apply(q, X).real)(p)
+        leaves = [v for path, v in jax.tree_util.tree_flatten_with_path(J)[0] if "start" in jax.tree_util.keystr(path)]
+        assert len(leaves) == 1
+        return float(jnp.sqrt(jnp.mean(leaves[0] ** 2)))
+
+    kw = {"start_mode": "first"} if cls == "ARViT2D" else {}
+    small, large = rms_start(make(0.02, **kw)), rms_start(make(1.0, **kw))
+    assert small > 5 * large, (small, large)
+    if cls == "ARViT2D":  # the full phase comes from the unmasked pass: no start with start_mode "first"
+        m = ARViT2D(hilbert=hi, lattice_size=L, token_size=(1, 2), embedding_d=8, n_heads=2, n_blocks=1,
+                    phase="full", start_init=1.0, start_mode="first")
+        p = perturb(m.init(jax.random.PRNGKey(1), X[:2]))
+        p2 = jax.tree_util.tree_map_with_path(
+            lambda path, v: 3.0 * v if "start" in jax.tree_util.keystr(path) else v, p)
+        a, b = m.apply(p, X), m.apply(p2, X)
+        assert jnp.abs(a.imag - b.imag).max() < 1e-12
+        assert jnp.abs(a.real - b.real).max() > 1e-6
+        with pytest.raises(ValueError):
+            make(1.0, start_mode="last").init(jax.random.PRNGKey(1), X[:2])
