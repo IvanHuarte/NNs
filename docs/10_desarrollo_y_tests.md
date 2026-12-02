@@ -3,7 +3,8 @@
 ## 10.1 Entorno
 
 * Python 3.12 en `.venv` (gestionado con `uv`; `uv sync` lo recrea a partir de
-  `pyproject.toml`/`uv.lock`). `requirements.txt` está desactualizado.
+  `pyproject.toml`/`uv.lock`). El grupo `dev` añade ruff y pre-commit; `--inexact` no
+  desinstala lo que se haya añadido a mano. `requirements.txt` está desactualizado.
 * Versiones: jax/jaxlib 0.11.0 (CUDA 13), netket 3.22.3, flax 0.12.8, optax 0.2.8,
   orbax-checkpoint 0.11.39, numpy 2.3.5, scipy 1.17.0.
 * `Hydra` y `CouplingModel` no se instalan: se importan desde la raíz del repositorio (los
@@ -52,6 +53,20 @@ JAX_PLATFORMS=cpu .venv/bin/python -m pytest pytests/test_<área> -q            
 
 Ejecute siempre `python -m pytest` desde la raíz (algunos tests importan desde el directorio
 actual).
+
+Los tests lentos o de GPU llevan las marcas `slow` o `gpu` y quedan fuera de la suite por
+defecto (`pyproject.toml`); se ejecutan con `-m slow` o `-m gpu`.
+
+### Formato, pre-commit y CI
+
+* `ruff` (línea de 88) da formato a todo el código y comprueba los errores (sintaxis y nombres
+  no definidos); el formato no se discute en las revisiones.
+* Hooks de pre-commit, una vez por clon: `uv sync --inexact && .venv/bin/pre-commit install`.
+  Antes de cada commit pasan ruff check, ruff format, YAML/TOML, marcas de conflicto,
+  ficheros grandes y nada de commits en `main`.
+* CI (`.github/workflows/ci.yml`), en cada push a `main` o `dev` y en cada PR: `uv sync`,
+  los mismos hooks sobre todos los ficheros y la suite por defecto en CPU, con las mismas
+  órdenes que en local.
 
 | Módulo | Qué verifica |
 |---|---|

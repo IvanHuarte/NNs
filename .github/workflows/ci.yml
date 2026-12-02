@@ -1,0 +1,35 @@
+# Lint and the default CPU test suite, with the same commands as in local
+# (docs/10_desarrollo_y_tests.md). The GPU packages of pyproject.toml are
+# installed too: JAX falls back to the CPU on the runner.
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      JAX_PLATFORMS: cpu
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+      - name: Install
+        run: uv sync
+      - name: Lint and format (pre-commit hooks)
+        run: .venv/bin/pre-commit run --all-files --show-diff-on-failure
+        env:
+          SKIP: no-commit-to-branch
+      - name: Tests (CPU)
+        run: .venv/bin/python -m pytest pytests -q
