@@ -3,6 +3,7 @@ import jax
 import jax.numpy as jnp
 import netket as nk
 from einops import rearrange
+from functools import partial
 
 
 def extract_patches2d(x, patch_size):
@@ -49,9 +50,6 @@ class FactoredAttention(nn.Module):
     def __call__(self, x):
         y = jnp.einsum("i j, a b, M j b-> M i a", self.alpha, self.V, x)
         return y
-
-
-from functools import partial
 
 
 @partial(jax.vmap, in_axes=(None, 0, None), out_axes=1)

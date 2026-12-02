@@ -10,6 +10,7 @@ import jax
 import jax.numpy as jnp
 import optax
 import netket as nk
+from jax._src.typing import Array, ArrayLike
 
 
 REAL_DTYPE = jnp.asarray(1.0).dtype
@@ -147,7 +148,6 @@ def Translations2D(
 #                                                                                  #
 ####################################################################################
 
-from jax._src.typing import Array, ArrayLike
 
 eps = 1e-8
 

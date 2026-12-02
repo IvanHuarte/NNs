@@ -7,8 +7,8 @@ import jax.numpy as jnp
 
 jax.config.update("jax_enable_x64", True)
 
-from Hydra.label_utils import labels_from_artifact
-from Hydra.observables import modphase
+from Hydra.label_utils import labels_from_artifact  # noqa: E402, x64 is enabled first
+from Hydra.observables import modphase  # noqa: E402, x64 is enabled first
 
 
 def plot_modphase(artifact, modphase_vs, step=None, modphase_ED=None):

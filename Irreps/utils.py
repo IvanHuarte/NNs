@@ -2,6 +2,8 @@ import numpy as np
 import jax.numpy as jnp
 from itertools import product
 from typing import List
+from scipy._lib._util import _apply_over_batch
+from scipy.sparse.linalg import svds
 
 
 def _all_idx_combinations(N: List):
@@ -95,10 +97,6 @@ def projected_hamiltonian(H, Qq):
         Hq = Hq.at[:, j].set(jnp.conj(Qq).T @ Hj)
 
     return Hq
-
-
-from scipy._lib._util import _apply_over_batch
-from scipy.sparse.linalg import svds
 
 
 @_apply_over_batch(("A", 2))
