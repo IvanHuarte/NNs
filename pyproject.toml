@@ -44,7 +44,8 @@ dependencies = [
 ]
 
 [dependency-groups]
-# Development tools (CI installs them with `uv sync`).
+# Development tools: ruff and pre-commit, for the local checks
+# (docs/10_desarrollo_y_tests.md).
 dev = [
     "pre-commit==4.6.2",
     "ruff==0.16.8",

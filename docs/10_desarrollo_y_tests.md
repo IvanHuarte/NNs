@@ -3,7 +3,7 @@
 ## 10.1 Entorno
 
 * Python 3.12 en `.venv` (gestionado con `uv`; `uv sync` lo recrea a partir de
-  `pyproject.toml`/`uv.lock`). El grupo `dev` añade ruff y pre-commit (los usa la CI).
+  `pyproject.toml`/`uv.lock`). El grupo `dev` añade ruff y pre-commit.
   `requirements.txt` está desactualizado.
 * Versiones: jax/jaxlib 0.11.0 (CUDA 13), netket 3.22.3, flax 0.12.8, optax 0.2.8,
   orbax-checkpoint 0.11.39, numpy 2.3.5, scipy 1.17.0.
@@ -47,7 +47,7 @@ Principio de diseño: **todo nuevo elemento debe poder controlarse desde los cua
 ## 10.3 Tests
 
 ```bash
-JAX_PLATFORMS=cpu TMPDIR=<carpeta> .venv/bin/python -m pytest pytests -q        # 145 tests, ~2.5 min
+JAX_PLATFORMS=cpu TMPDIR=<carpeta> .venv/bin/python -m pytest pytests -q        # suite por defecto
 JAX_PLATFORMS=cpu .venv/bin/python -m pytest pytests/test_<área> -q              # un área
 ```
 
@@ -57,7 +57,7 @@ actual).
 Los tests lentos o de GPU llevan las marcas `slow` o `gpu` y quedan fuera de la suite por
 defecto (`pyproject.toml`); se ejecutan con `-m slow` o `-m gpu`.
 
-### Formato, pre-commit y CI
+### Formato, pre-commit y comprobación antes de un push
 
 * `ruff` (línea de 88) da formato a todo el código y comprueba los errores (sintaxis y nombres
   no definidos); el formato no se discute en las revisiones.
@@ -65,9 +65,15 @@ defecto (`pyproject.toml`); se ejecutan con `-m slow` o `-m gpu`.
   pre-commit install` (pre-commit lleva su propio entorno y no toca `.venv`).
   Antes de cada commit pasan ruff check, ruff format, YAML/TOML, marcas de conflicto,
   ficheros grandes y nada de commits en `main`.
-* CI (`.github/workflows/ci.yml`), en cada push a `main` o `dev` y en cada PR: `uv sync`,
-  los mismos hooks sobre todos los ficheros y la suite por defecto en CPU, con las mismas
-  órdenes que en local.
+* No hay CI en GitHub: la comprobación es local. Antes de cada push, los hooks sobre todos
+  los ficheros y la suite por defecto en CPU, con la memoria limitada (un test sin tope
+  puede tumbar la sesión):
+
+  ```bash
+  pre-commit run --all-files
+  (ulimit -v 10485760; JAX_PLATFORMS=cpu TMPDIR=<carpeta> nice -n 10 \
+      .venv/bin/python -m pytest pytests -q)
+  ```
 
 | Módulo | Qué verifica |
 |---|---|
