@@ -46,6 +46,7 @@ from Hydra.NN.Hydra import Hydra
 from Hydra.NN.precision import set_matmul_precision, set_network_dtype, state_kwargs
 from Hydra.NN.utils import make_setup_serializable
 from Hydra.observables import measureNdump, phase_stats_vstate
+from Hydra.run_manifest import collect_manifest, update_manifest, write_manifest
 from Hydra.sampler.sampler import SamplerFactory, resolve_sampler_setup
 from Hydra.saveNload import save_results
 from Hydra.schedule.schedule import Schedule
@@ -366,6 +367,19 @@ def run_point(cfg, size, hi, paths, model_factory, sampler_setup, n_samples, n_r
     print("Initializing Variational State...")
     seed = get_seed(cfg.sim)
     key = jax.random.key(seed)
+    # provenance of the point, written now so that a job that dies keeps it
+    manifest_path = paths.write_folder + labels.sim + "_manifest.json"
+    if jax.process_index() == 0:
+        write_manifest(
+            manifest_path,
+            collect_manifest(
+                cfg.paths,
+                seed,
+                network_dtype=cfg.sim.get("network_dtype", "float64"),
+                matmul_precision=cfg.sim.get("matmul_precision", "highest"),
+                load_model=hydra.load_model,
+            ),
+        )
 
     def make_state(model, eon=0):
         return make_vstate(
@@ -530,6 +544,13 @@ def run_point(cfg, size, hi, paths, model_factory, sampler_setup, n_samples, n_r
         sim_uuid=paths.uuid,
         legend=legend,
     )
+    if jax.process_index() == 0:
+        update_manifest(
+            manifest_path,
+            exit=keeper.exit_msg,
+            timing=results.get("timing"),
+            results_json=paths.write_folder + labels.json + ".json",
+        )
 
 
 # ============================================================

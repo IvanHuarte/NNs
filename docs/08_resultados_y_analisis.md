@@ -46,10 +46,42 @@ Ejemplo:
 | `<sim>_vstate_sampler_state.orbax` | Estado del sampler al final del entrenamiento |
 | `<sim>_best.orbax/` | Mejores estados de cada modo (y stage) — capítulo 6 |
 | `<sim>_trace.txt` | Energía, varianza y V-score de cada paso |
+| `<sim>_manifest.json` | Procedencia del punto (§8.3.1); se escribe al empezar y se completa al terminar |
+| `<sim>_timing.json` | s/it en mediana y p90, sin la compilación (StepTimer, §6.6) |
 | `<sim>_checkpoint.orbax/<paso>/` | Checkpoints (si están activados) |
 | `Callback_<sim>.jpeg` + `_energy.txt`, `_energy_dev.txt`, `_vscore.txt`, `_error.txt` | Gráfica e historia del entrenamiento |
 | `<sim>_modphase_vstate.txt` | Módulo y fase (2 filas) |
 | `<ED>.txt`, `<ED>irrep_[…].txt`, `<ED>_modphase_*.txt` | Vectores y módulo/fase del ED |
+
+### 8.3.1 Manifiesto del punto
+
+`Hydra/run_manifest.py` escribe `<sim>_manifest.json` al empezar el punto, de modo que un
+trabajo que muere lo conserva, y lo completa al terminar. Guarda lo necesario para repetir
+el punto o encontrar su trabajo:
+
+* `git`: commit, rama y si había cambios sin commit en ficheros versionados (`dirty`);
+* `configs`: ruta y sha256 de los cuatro JSON (las copias están en `config_files/`);
+* `seed`, `precision` (`network_dtype`, `matmul_precision`) y `warm_start` (`load_model`
+  de config2, o `null`);
+* `versions` (python, jax, jaxlib, netket, flax, optax, orbax, numpy, plugin de CUDA y
+  plataforma), `devices` (backend, tipos y número), `slurm` (JobId, nombre, partición,
+  nodos) y `host`;
+* al terminar: `finished`, `exit`, `timing` (§6.6) y `results_json`. Un manifiesto sin
+  `finished` es un trabajo en marcha o muerto.
+
+### 8.3.2 Registro de runs: `query_runs.py`
+
+Une los manifiestos que encuentra bajo unas carpetas con el registro de trabajos de los
+agentes (`~/Escritorio/Ivan/agentes/trabajos.tsv`) por JobId y saca una fila TSV por run
+(JobId, host, agente, nombre, fechas, commit, dtype, dispositivos, s/it, semilla, arranque
+en caliente, notas y ruta del manifiesto). No entra en `pile/` ni en carpetas ocultas.
+
+```bash
+.venv/bin/python query_runs.py Simulations_claude                 # todos los runs
+.venv/bin/python query_runs.py Simulations_claude --job 12118002  # un trabajo
+.venv/bin/python query_runs.py Simulations_claude --unfinished    # en marcha o muertos
+.venv/bin/python query_runs.py Simulations_claude --all-jobs      # y los trabajos sin manifiesto
+```
 
 ## 8.4 El JSON de resultados
 

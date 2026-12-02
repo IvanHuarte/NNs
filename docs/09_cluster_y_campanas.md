@@ -108,6 +108,8 @@ diario de pruebas en `Simulations_claude/REPORT_weekend.md`.
 ## 9.4 Seguimiento
 
 * `tail` de `<sim>_trace.txt` muestra el progreso paso a paso de cualquier trabajo.
+* `<sim>_timing.json` da los s/it (mediana y p90) de un trabajo en marcha, y
+  `query_runs.py` (§8.3.2) une los manifiestos de los runs con `trabajos.tsv`.
 * `analyze_cluster2.py <raíz>` resume todos los trabajos (también los muertos o en marcha).
 * Una simulación muerta conserva sus mejores estados en `_best.orbax`: se puede continuar
   apuntando `load_from` a su carpeta.

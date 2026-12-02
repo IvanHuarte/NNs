@@ -33,6 +33,7 @@ Hydra/
   exact_diagonalization.py, observables.py, correlations.py
   label_utils.py         nombres de carpetas y ficheros
   saveNload.py           escritura del JSON y recarga de estados
+  run_manifest.py        manifiesto de cada punto (procedencia, §8.3.1)
   display.py, dynamic_plots.py, utils.py
 pytests/                 tests
 Simulations_claude/      generadores y documentación de campañas (no versionado)
@@ -64,6 +65,7 @@ actual).
 | `test_hydra/test_multistage` | Stages, trasplante, `change_attr`, envoltorios activados en stages posteriores |
 | `test_irreps` | ED por sectores frente al proyector denso; modos de Sequivariant y coset |
 | `test_labels` | Etiquetas estables, `arch_label`, `experiment_name` |
+| `test_run_manifest` | Manifiesto del punto y registro de runs (`query_runs.py`) |
 | `test_sampler` | Resolución del bloque del sampler, reglas, estados iniciales |
 | `test_schedule` | Códigos de submódulo, modos, diag_shift por eon |
 
