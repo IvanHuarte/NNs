@@ -58,6 +58,7 @@ actual).
 | `test_arnn` | ARViT y ARNNWrapper: autorregresividad, normalización, muestreo directo |
 | `test_callbacks/test_energy_from_log` | Los callbacks usan la energía del log (igual a ⟨H⟩) |
 | `test_callbacks/test_keeper_orbax` | Modos del keeper en disco, restauración, stages, `start_fraction`, carga desde `_best.orbax`, puntuación conjunta, traza |
+| `test_callbacks/test_keeper_pareto` | Modo `pareto`: dominancia, frontera acotada con los extremos, disco e índice, un frente por stage, los demás modos sin cambios |
 | `test_coupling_model` | J1-J2 frente a Heisenberg de NetKet, unidades, barridos |
 | `test_depthwise` | Convolución depthwise circular, `jacrev` bajo la malla de NetKet |
 | `test_diagram` | Diagrama de arquitectura |

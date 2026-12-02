@@ -70,6 +70,7 @@ def Callback(
             best_setup=ks.get("best_setup"),
             stage_epochs=stage_epochs,
             recover=ks.get("recover"),
+            pareto_size=ks.get("pareto_size", 8),
         )
         callback_objects.append(keeper)
         callback_funcs.append(keeper.update)

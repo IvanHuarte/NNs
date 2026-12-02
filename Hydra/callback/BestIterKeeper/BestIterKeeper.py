@@ -19,6 +19,9 @@ best state per stage (Hydra eon):
                   move the energy front and replace a sane state by the spike
     best          lowest joint score  S = E + |E| * V / c   (see below)
     always        the last state (debug)
+    pareto        the states of the stage that no other dominates in
+                  (energy, vscore), at most `pareto_size` (see below); it
+                  keeps a set, so it cannot be the primary mode
 
 Valid states
 ------------
@@ -26,6 +29,24 @@ Only physical estimates enter any mode: finite energy and variance, and
 |E| <= sum_k ||h_k|| (H = sum_k h_k, a bound no state can exceed). A run
 that diverges (NaN, E ~ -1e60) never replaces a best, and a stage that is
 invalid from its first step keeps no best at all.
+
+Pareto front ("pareto")
+-----------------------
+E and V compete: a state is better than another only if it dominates it (no
+worse in both, better in one). The front keeps every valid, eligible state
+that no other dominates; variance_rel_max applies, vscore_max does not (the
+front is the trade-off itself). With more than `pareto_size` members, the
+interior one with the smallest crowding distance (energy and log V, each over
+its range along the front) leaves; the two ends always stay. The members are
+candidates to re-evaluate with fresh samples, not results: the best point of
+a noisy series is biased low.
+
+    <sim>_best.orbax/pareto[/stage<k>]/<step>/{parameters, sampler_state, metrics}
+    <sim>_best.orbax/pareto[/stage<k>]/front.json   (members sorted by energy)
+
+The members are written synchronously at each write of the keeper; front.json
+is replaced after the new members are complete and before the folders of the
+members that left are removed.
 
 Joint score ("best")
 --------------------
@@ -94,6 +115,7 @@ last stage into vstate and sets best_state / best_step / best_state_energy /
 best_state_vscore (the API used by observables.measureNdump).
 """
 
+import json
 import os
 import shutil
 
@@ -103,7 +125,7 @@ import numpy as np
 import numpy.typing as npt
 import orbax.checkpoint as ocp
 
-MODES = ("best_energy", "best_vscore", "best", "always")
+MODES = ("best_energy", "best_vscore", "best", "always", "pareto")
 RECOVER = {"enabled": True, "window": 50, "rel_gap": 5e-3, "var_ratio": 3.0}
 
 
@@ -174,6 +196,80 @@ class _Tracker:
         return self.score(rec) < self.score(b) - margin
 
 
+def dominates(a, b):
+    """a dominates b in (energy, vscore): no worse in both and better in one."""
+    return (
+        a["energy"] <= b["energy"]
+        and a["vscore"] <= b["vscore"]
+        and (a["energy"] < b["energy"] or a["vscore"] < b["vscore"])
+    )
+
+
+class _ParetoFront:
+    """
+    States of the current stage that no other dominates in (energy, vscore),
+    at most `size`, sorted by energy (hence by decreasing vscore).
+    """
+
+    mode = "pareto"
+
+    def __init__(self, size, c):
+        if int(size) < 2:
+            raise ValueError(
+                f"keeper pareto_size = {size}: at least 2 (the two ends of the front)"
+            )
+        self.size = int(size)
+        self.c = c  # of the joint score, reported with each member
+        self.members = []
+        self.pending = {}  # step -> host copy (parameters, sampler_state)
+        self.on_disk = set()  # steps written in the folder of the stage
+        self.history = []  # members of the finished stages
+
+    def offer(self, rec, host_copy):
+        """Add rec unless a member dominates or equals it; True if it joined."""
+        if any(
+            dominates(m, rec)
+            or (m["energy"], m["vscore"]) == (rec["energy"], rec["vscore"])
+            for m in self.members
+        ):
+            return False
+        kept = [m for m in self.members if not dominates(rec, m)]
+        self.members = sorted([*kept, rec], key=lambda m: m["energy"])
+        while len(self.members) > self.size:
+            del self.members[self._most_crowded()]
+        steps = {m["step"] for m in self.members}
+        self.pending = {s: d for s, d in self.pending.items() if s in steps}
+        if rec["step"] not in steps:
+            return False
+        self.pending[rec["step"]] = host_copy()
+        return True
+
+    def _most_crowded(self):
+        """Index of the interior member with the smallest crowding distance."""
+        energy = np.array([m["energy"] for m in self.members])
+        vscore = np.array([m["vscore"] for m in self.members])
+        log_v = np.log(np.maximum(vscore, np.finfo(float).tiny))
+        span_e = (energy[-1] - energy[0]) or 1.0
+        span_v = (log_v[0] - log_v[-1]) or 1.0
+        crowding = (energy[2:] - energy[:-2]) / span_e + (
+            log_v[:-2] - log_v[2:]
+        ) / span_v
+        return 1 + int(np.argmin(crowding))
+
+    def metrics(self, rec):
+        out = {
+            k: rec[k]
+            for k in ("energy", "variance", "vscore", "step", "local_step", "stage")
+        }
+        out["mode"] = self.mode
+        out["score"] = rec["energy"] + abs(rec["energy"]) * rec["vscore"] / self.c
+        return out
+
+    def reset(self):
+        """New stage: an empty front."""
+        self.members, self.pending, self.on_disk = [], {}, set()
+
+
 class BestIterKeeper:
     """
     Args:
@@ -192,6 +288,7 @@ class BestIterKeeper:
             variance of the previous `variance_window` steps of the stage
             (None: off; on with fewer than 5 previous steps: no check).
         best_setup: {"c": 8.0, "z": 0.0} of the joint score.
+        pareto_size: most members of the "pareto" front (at least 2).
         stage_epochs: epochs of each stage (default: one stage).
     """
 
@@ -212,6 +309,7 @@ class BestIterKeeper:
         best_setup: dict | None = None,
         stage_epochs: list | None = None,
         recover: dict | bool | None = None,
+        pareto_size: int = 8,
     ):
         self.Hamiltonian = Hamiltonian
         self.N = N
@@ -256,7 +354,15 @@ class BestIterKeeper:
             raise ValueError("keeper: at least one mode is needed")
         self.modes = list(dict.fromkeys(modes))
         self.primary = self.modes[0]
-        self.trackers = {m: _Tracker(m, setup) for m in self.modes}
+        if self.primary == "pareto":
+            raise ValueError(
+                "keeper: 'pareto' keeps a set of states and cannot be the primary "
+                "mode (the first of the list); put another mode first"
+            )
+        self.trackers = {m: _Tracker(m, setup) for m in self.modes if m != "pareto"}
+        self.pareto = (
+            _ParetoFront(pareto_size, setup["c"]) if "pareto" in self.modes else None
+        )
 
         self.step = -1
         self.stage = 0
@@ -333,6 +439,13 @@ class BestIterKeeper:
                 if tr.mode == self.primary and self.filename is not None:
                     with open(self.filename, "wb") as file:
                         file.write(flax.serialization.to_bytes(driver.state))
+        if (
+            self.pareto is not None
+            and valid
+            and rec["var_ok"]
+            and (eligible or not self.pareto.members)
+        ):
+            self.pareto.offer(rec, lambda: self._host_copy(driver.state))
 
         if self.orbax_path and self.step % self.save_every == 0:
             self.flush(wait=False)
@@ -420,9 +533,53 @@ class BestIterKeeper:
             tr.unpublished = (final + ".new", final)
             tr.saved_step = tr.best["step"]
             tr.pending = None  # free host RAM: it is on disk now
+        self._write_front()
         if wait:
             for tr in self.trackers.values():
                 self._wait(tr)
+
+    def _write_front(self):
+        """
+        Write the new members of the Pareto front (synchronously), then its
+        index front.json, then remove the folders of the members that left.
+        """
+        front = self.pareto
+        if front is None:
+            return
+        steps = {m["step"] for m in front.members}
+        if not front.pending and front.on_disk == steps:
+            return
+        folder = self._folder("pareto", self.stage)
+        os.makedirs(folder, exist_ok=True)
+        by_step = {m["step"]: m for m in front.members}
+        checkpointer = ocp.Checkpointer(ocp.CompositeCheckpointHandler())
+        for step, (params, sampler_state) in sorted(front.pending.items()):
+            final = os.path.join(folder, str(step))
+            checkpointer.save(
+                final + ".new",
+                args=ocp.args.Composite(
+                    parameters=ocp.args.StandardSave(params),
+                    sampler_state=ocp.args.StandardSave(sampler_state),
+                    metrics=ocp.args.JsonSave(front.metrics(by_step[step])),
+                ),
+                force=True,
+            )
+            shutil.rmtree(final, ignore_errors=True)
+            os.rename(final + ".new", final)
+            front.on_disk.add(step)
+        checkpointer.close()
+        front.pending = {}
+        index = [
+            {**front.metrics(m), "path": os.path.join(folder, str(m["step"]))}
+            for m in front.members
+        ]
+        tmp = os.path.join(folder, "front.json.tmp")
+        with open(tmp, "w") as f:
+            json.dump(index, f, indent=2)
+        os.replace(tmp, os.path.join(folder, "front.json"))
+        for step in front.on_disk - steps:
+            shutil.rmtree(os.path.join(folder, str(step)), ignore_errors=True)
+        front.on_disk &= steps
 
     @staticmethod
     def _wait(tr):
@@ -452,6 +609,15 @@ class BestIterKeeper:
             if tr.manager is not None:
                 tr.manager.close()
             tr.manager = None
+        if self.pareto is not None:
+            folder = self._folder("pareto", self.stage) if self.orbax_path else None
+            self.pareto.history.extend(
+                {
+                    **self.pareto.metrics(m),
+                    "path": os.path.join(folder, str(m["step"])) if folder else None,
+                }
+                for m in self.pareto.members
+            )
 
     def new_stage(self, stage=None):
         """Call at a Hydra stage change (new architecture/irrep)."""
@@ -461,6 +627,8 @@ class BestIterKeeper:
         self.exit_msg = "Simulation finished with success"  # per stage
         for tr in self.trackers.values():
             tr.best, tr.pending, tr.saved_step = None, None, None
+        if self.pareto is not None:
+            self.pareto.reset()
         self._stage_E, self._stage_V = [], []
         self.e_low = np.inf
 
@@ -553,14 +721,20 @@ class BestIterKeeper:
         return path if os.path.isdir(os.path.join(path, "parameters")) else None
 
     def summary(self):
-        """{mode: [best of each stage]} for the results JSON."""
-        return {
+        """
+        {mode: [best of each stage]} for the results JSON; "pareto" lists the
+        members of the front of every stage (each one says its stage).
+        """
+        out = {
             m: [
                 {k: v for k, v in e.items() if not k.startswith("_")}
                 for e in tr.history
             ]
             for m, tr in self.trackers.items()
         }
+        if self.pareto is not None:
+            out["pareto"] = [dict(e) for e in self.pareto.history]
+        return out
 
     def restore(self, vstate, mode=None):
         """
@@ -568,6 +742,11 @@ class BestIterKeeper:
         in the last stage and expose them as best_state/best_* .
         """
         mode = mode or self.primary
+        if mode == "pareto":
+            raise ValueError(
+                "keeper: 'pareto' keeps several states; load one of "
+                "<sim>_best.orbax/pareto/<step> with load_from"
+            )
         tr = self.trackers[mode]
         if tr.best is None:  # the last stage never produced a valid state
             print(

@@ -31,6 +31,7 @@ Varios modos funcionan a la vez; cada uno conserva su propio mejor estado **por 
 | `best_vscore` | Menor V-score entre los estados cuya energía está a menos de `best_setup.vscore_window` (relativo, 1 % por defecto) de la menor energía del stage. Cualquier autoestado tiene V ≈ 0, también uno de energía alta |
 | `best` | Menor puntuación conjunta **S = E + \|E\|·V/c** |
 | `always` | Siempre (el último estado; depuración) |
+| `pareto` | No guarda un estado sino la **frontera de Pareto** en (E, V) del stage: los estados que ningún otro domina (no peor en las dos y mejor en una), como mucho `pareto_size` (8). No puede ser el modo principal |
 
 V = N·Var/E² es el V-score (intensivo e independiente del modelo).
 
@@ -52,6 +53,14 @@ margen de ruido: el candidato debe mejorar en z·√((Var + Var_best)/N_s).
 **Elegibilidad.** Dentro de cada stage sólo son elegibles los estados con
 `paso_local > start_fraction × épocas_del_stage` (el primer estado siempre se toma, para que
 cada modo tenga un mejor estado).
+
+**Frontera de Pareto (`pareto`).** E y V compiten: un estado sólo es mejor que otro si lo
+domina. La frontera recoge todos los estados válidos y elegibles que nadie domina; se aplica
+`variance_rel_max` pero no `vscore_max` (la frontera es el propio compromiso). Si pasa de
+`pareto_size` miembros, sale el interior con menor distancia de hacinamiento (energía y
+log V, cada una sobre su rango en la frontera); los dos extremos, menor E y menor V, siempre
+se quedan. Sus miembros son candidatos para reevaluar con muestras nuevas, no resultados: el
+mejor punto de una serie ruidosa está sesgado a la baja.
 
 **Modo principal.** El primero de la lista `mode`. Al final de la simulación se restauran
 los parámetros de su mejor estado en el **último stage**, y sobre ese estado se calculan
@@ -85,7 +94,16 @@ simulación cae, los mejores pendientes se escriben con orbax (asíncrono):
     best_vscore/   ...
 
 <sim>_best.orbax/<modo>/stage<k>/{parameters, sampler_state, metrics}   (varios stages)
+
+<sim>_best.orbax/pareto[/stage<k>]/<paso>/{parameters, sampler_state, metrics}
+<sim>_best.orbax/pareto[/stage<k>]/front.json      (miembros ordenados por energía)
 ```
+
+Los miembros de la frontera se escriben de forma síncrona en cada escritura del keeper;
+`front.json` se reemplaza cuando los miembros nuevos están completos y antes de borrar las
+carpetas de los que salen. Para continuar desde un miembro, `load_from` apunta a su carpeta
+`pareto/<paso>`. En el JSON de resultados, `results.keeper.bests.pareto` lista los miembros de
+cada stage (cada uno con su `stage`).
 
 `metrics/metadata` es un JSON con `energy, variance, vscore, step, local_step, stage, mode,
 score`. Cada carpeta se sobrescribe en sitio (escritura en carpeta temporal y renombrado:

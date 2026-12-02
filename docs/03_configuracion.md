@@ -74,13 +74,14 @@ La bandera `timer` (s/it en mediana y p90, §6.6) es opcional y está activa si 
 
 | `keeper_setup` | Defecto | Significado |
 |---|---|---|
-| `mode` | obligatorio | Uno o varios de `best`, `best_energy`, `best_vscore`, `always`. **El primero es el modo principal** (el que se usa para los resultados) |
+| `mode` | obligatorio | Uno o varios de `best`, `best_energy`, `best_vscore`, `always`, `pareto`. **El primero es el modo principal** (el que se usa para los resultados); `pareto` no puede serlo |
 | `baseline` | `1e-30` | Se detiene el periodo si el V-score cae por debajo |
 | `orbax` | `true` | Guardar los mejores estados en disco (`<sim>_best.orbax`) y la traza `<sim>_trace.txt` |
 | `save_every` | `50` | Pasos entre escrituras |
 | `start_fraction` | `0.1` | Fracción inicial de cada stage que no es elegible |
 | `vscore_max` | `0.05` | Cota de V-score de `best_energy` (`null`: sin cota) |
 | `best_setup` | `{"c": 8, "z": 0}` | Parámetros de la puntuación conjunta del modo `best` |
+| `pareto_size` | `8` | Miembros como mucho de la frontera de Pareto del modo `pareto` (al menos 2) |
 | `recover` | `{"enabled": true, "window": 50, "rel_gap": 5e-3, "var_ratio": 3}` | Al cambiar de stage, partir del mejor estado del stage sólo si su final es inestable (capítulo 6). `false` lo desactiva |
 
 Detalles de cada modo y del resto de callbacks en el capítulo 6.
