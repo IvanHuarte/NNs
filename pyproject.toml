@@ -42,3 +42,27 @@ dependencies = [
     "spglib>=2.7.0",
     "pytest>=9.1.1",
 ]
+
+[dependency-groups]
+# Development tools: `uv sync --inexact` installs them in .venv.
+dev = [
+    "pre-commit==4.6.2",
+    "ruff==0.16.8",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+# Notebooks keep their own layout; force-exclude makes the pre-commit hook
+# (which passes file names explicitly) respect the exclusion too.
+extend-exclude = ["*.ipynb"]
+force-exclude = true
+
+[tool.ruff.lint]
+# Errors only: syntax errors and undefined names. Further rule families are
+# added one at a time, each in its own commit.
+select = ["E9", "F63", "F7", "F82"]
+
+[tool.ruff.lint.per-file-ignores]
+# The unreachable code after exit(0) still uses the commented-out figure fig1.
+"Irreps/find_symm_orbit.py" = ["F821"]
