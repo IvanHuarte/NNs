@@ -3,8 +3,8 @@
 ## 10.1 Entorno
 
 * Python 3.12 en `.venv` (gestionado con `uv`; `uv sync` lo recrea a partir de
-  `pyproject.toml`/`uv.lock`). El grupo `dev` añade ruff y pre-commit; `--inexact` no
-  desinstala lo que se haya añadido a mano. `requirements.txt` está desactualizado.
+  `pyproject.toml`/`uv.lock`). El grupo `dev` añade ruff y pre-commit (los usa la CI).
+  `requirements.txt` está desactualizado.
 * Versiones: jax/jaxlib 0.11.0 (CUDA 13), netket 3.22.3, flax 0.12.8, optax 0.2.8,
   orbax-checkpoint 0.11.39, numpy 2.3.5, scipy 1.17.0.
 * `Hydra` y `CouplingModel` no se instalan: se importan desde la raíz del repositorio (los
@@ -61,7 +61,8 @@ defecto (`pyproject.toml`); se ejecutan con `-m slow` o `-m gpu`.
 
 * `ruff` (línea de 88) da formato a todo el código y comprueba los errores (sintaxis y nombres
   no definidos); el formato no se discute en las revisiones.
-* Hooks de pre-commit, una vez por clon: `uv sync --inexact && .venv/bin/pre-commit install`.
+* Hooks de pre-commit, una vez por máquina y clon: `uv tool install pre-commit==4.6.2 &&
+  pre-commit install` (pre-commit lleva su propio entorno y no toca `.venv`).
   Antes de cada commit pasan ruff check, ruff format, YAML/TOML, marcas de conflicto,
   ficheros grandes y nada de commits en `main`.
 * CI (`.github/workflows/ci.yml`), en cada push a `main` o `dev` y en cada PR: `uv sync`,

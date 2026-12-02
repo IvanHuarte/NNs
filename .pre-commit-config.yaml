@@ -1,5 +1,6 @@
-# Hooks run before each commit. Set up once per clone:
-#   uv sync --inexact && .venv/bin/pre-commit install
+# Hooks run before each commit. Set up once per machine and clone (pre-commit
+# gets its own environment, so the simulation .venv is not touched):
+#   uv tool install pre-commit==4.6.2 && pre-commit install
 # CI runs the same hooks on every file (pre-commit run --all-files).
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
