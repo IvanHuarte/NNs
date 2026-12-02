@@ -37,7 +37,7 @@ if os.environ.get("HYDRA_HOST_DEFAULT_DEVICE") == "1":
     print("HYDRA_HOST_DEFAULT_DEVICE=1: default device is the host CPU", flush=True)
 
 from CouplingModel import ModelFactory
-from Hydra.callback import BestIterKeeper, Callback, Checkpoint
+from Hydra.callback import BestIterKeeper, Callback, Checkpoint, StepTimer
 from Hydra.callback.utils import dump_callback
 from Hydra.display import display_simulation_settings
 from Hydra.exact_diagonalization import calc_exact_diag, irrep_exact_diag, stage_sectors
@@ -469,6 +469,9 @@ def run_point(cfg, size, hi, paths, model_factory, sampler_setup, n_samples, n_r
         "primary": keeper.primary,
         "bests": stage_ed_errors(keeper.summary(), cfg.nn, hi, H, size, ed),
     }
+    timer = next((c for c in callback_objects if isinstance(c, StepTimer)), None)
+    if timer is not None:
+        results["timing"] = timer.summary()
 
     sim_config["SIM"]["sampler"]["nsamples"] = n_samples
     # Metropolis states keep "rng", the exact AR samplers a "key"

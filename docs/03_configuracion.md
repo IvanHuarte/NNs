@@ -49,6 +49,8 @@ ficheros contienen muchas configuraciones guardadas que no afectan a la simulaci
 Las seis banderas `keeper`, `energy_plot`, `modphase`, `sanity`, `leaves_gradient` y
 `checkpoint` deben estar presentes; cada `<nombre>_setup` sólo se lee si su bandera es
 `true`. **`keeper` debe ser `true`** (los resultados se calculan sobre el mejor estado).
+La bandera `timer` (s/it en mediana y p90, §6.6) es opcional y está activa si falta;
+`timer_setup` admite `save_every` (50) y `skip_first` (2).
 
 ```json
 "callback": {

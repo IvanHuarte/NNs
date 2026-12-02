@@ -8,6 +8,7 @@ from .EnergyPlotter import EnergyPlotter
 from .ModPhasePlotter import ModPhasePlotter
 from .SanityMonitor import SanityMonitor
 from .LeavesGradient import LeavesGradient
+from .StepTimer import StepTimer
 
 if os.environ.get("DISPLAY"):
     if "localhost" not in os.environ.get("DISPLAY"):
@@ -74,6 +75,15 @@ def Callback(
         callback_funcs.append(keeper.update)
 
     prefix = best_label_folder or sim_label_folder  # <write folder><sim label>
+
+    if config.get("timer", True):  # s/it statistics, on unless "timer": false
+        print("Adding StepTimer")
+        timer = StepTimer(
+            out_path=(prefix + "_timing.json") if prefix else None,
+            **config.get("timer_setup", {}),
+        )
+        callback_objects.append(timer)
+        callback_funcs.append(timer)
     title = ""
     if sim_config is not None:
         from Hydra.label_utils import make_title

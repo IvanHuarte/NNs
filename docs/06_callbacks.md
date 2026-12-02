@@ -13,6 +13,7 @@ parámetros. Ninguno vuelve a evaluar ⟨H⟩: leen la energía de `log_data`.
 | LeavesGradient | `leaves_gradient` | Paso relativo por módulo/hoja, hojas atípicas y mapa de calor final | Una copia de parámetros + Jacobiano opcional en una submuestra |
 | EnergyPlotter | `energy_plot` | Ventana en vivo de energía, V-score y error; PNG | Bajo (redibuja cada `refresh_each`) |
 | ModPhasePlotter | `modphase` | Módulo y fase de ψ en vivo frente al ED; PNG | `to_array` en sistemas pequeños; muestras en grandes |
+| StepTimer | `timer` (activo si falta) | s/it en mediana y p90, sin la compilación; `<sim>_timing.json` | Casi nulo |
 
 Todos los callbacks reciben de `VMC_simulation.train` tres avisos opcionales:
 `new_stage(stage)` al cambiar de stage, `flush(wait=True)` si la simulación cae (OOM,
@@ -219,7 +220,23 @@ sin ED), con los cambios de stage marcados. Sólo actualiza los datos de las cur
 * *Modo muestras* (sistemas grandes): histogramas de log\|ψ\|² y de la fase sobre las
   muestras (que ya siguen \|ψ\|²).
 
-## 6.6 Gráfica final (no es un callback)
+## 6.6 StepTimer
+
+Mide el tiempo de reloj de cada paso VMC y lo resume con la **mediana** y el **percentil
+90** (robustos frente a los pasos lentos raros: escrituras del keeper, intercambio de
+memoria). Cada periodo del schedule arranca un driver nuevo cuyos primeros pasos compilan:
+se descartan los `skip_first` primeros pasos de cada driver (2 por defecto) y el hueco
+entre periodos (cambios de stage, estadísticas de fase).
+
+* Escribe `<sim>_timing.json` cada `save_every` pasos (50), si la simulación cae y al
+  final, para seguir un trabajo en marcha: `n_steps`, `median_s_per_it`, `p90_s_per_it`,
+  `total_s`.
+* Al terminar imprime `s/it: median …, p90 … over … steps` y deja el resumen en el JSON
+  de resultados (`results.timing`).
+* `config0.callback.timer: false` lo desactiva; `timer_setup` admite `save_every` y
+  `skip_first`.
+
+## 6.7 Gráfica final (no es un callback)
 
 Al terminar cada punto, `dump_callback` dibuja `Callback_<sim>.jpeg` con la energía (y las
 líneas de ED), el error relativo (si hay ED), el V-score, las anotaciones del schedule y de
