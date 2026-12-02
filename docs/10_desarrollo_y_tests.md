@@ -68,6 +68,7 @@ actual).
 | `test_labels` | Etiquetas estables, `arch_label`, `experiment_name` |
 | `test_run_manifest` | Manifiesto del punto y registro de runs (`query_runs.py`) |
 | `test_sampler` | Resolución del bloque del sampler, reglas, estados iniciales |
+| `test_statistics` | Calibración de las barras de error de NetKet con réplicas frente a ⟨H⟩ exacto (4x4): ~68 % dentro de 1σ y ~95 % dentro de 2σ con muestras autocorrelacionadas |
 | `test_schedule` | Códigos de submódulo, modos, diag_shift por eon |
 
 ## 10.4 Convenciones
