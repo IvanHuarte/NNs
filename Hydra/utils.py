@@ -1,15 +1,13 @@
-import os
 import json
-
-from pathlib import Path
+import os
 from copy import deepcopy
+from pathlib import Path
 
-import numpy.typing as npt
 import jax
 import jax.numpy as jnp
 import netket as nk  # noqa: F401, importing netket turns on jax x64
+import numpy.typing as npt
 from jax._src.typing import Array, ArrayLike
-
 
 REAL_DTYPE = jnp.asarray(1.0).dtype
 

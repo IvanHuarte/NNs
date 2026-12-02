@@ -4,11 +4,11 @@ import json
 from pathlib import Path
 
 import jax.numpy as jnp
+import matplotlib
+import matplotlib.colors as colors
+import matplotlib.pyplot as plt
 import netket as nk
 import numpy as np
-import matplotlib
-import matplotlib.pyplot as plt
-import matplotlib.colors as colors
 import seaborn as sns
 
 cmap = colors.LinearSegmentedColormap.from_list(

@@ -11,7 +11,12 @@ import pytest
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
 from Hydra.NN import REGISTRY_SYMM, symm_submodule_dict  # noqa: E402
-from Hydra.NN.NN.Symm.C4v import C4V_IRREPS, C4v, c4v_characters, c4v_images  # noqa: E402
+from Hydra.NN.NN.Symm.C4v import (  # noqa: E402
+    C4V_IRREPS,
+    C4v,
+    c4v_characters,
+    c4v_images,
+)
 
 key = jax.random.PRNGKey(0)
 x0 = jax.random.choice(key, jnp.array([-1.0, 1.0]), shape=(3, 6, 6, 1))

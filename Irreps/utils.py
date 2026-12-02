@@ -1,7 +1,8 @@
-import numpy as np
-import jax.numpy as jnp
 from itertools import product
 from typing import List
+
+import jax.numpy as jnp
+import numpy as np
 from scipy._lib._util import _apply_over_batch
 from scipy.sparse.linalg import svds
 

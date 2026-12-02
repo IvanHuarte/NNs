@@ -1,16 +1,16 @@
 #!/home/ihuarte/Escritorio/Ivan/NNs/.venv/bin/python
 
-import os
 import argparse
 import json
+import os
+
+import jax
 import netket as nk  # noqa: F401, importing netket turns on jax x64
 import numpy as np
-import jax
 
 jax.config.update("jax_enable_x64", True)
+from Hydra.observables import calc_all_observables_ED, calc_all_observables_vs
 from Hydra.saveNload import load_vstate
-from Hydra.observables import calc_all_observables_vs, calc_all_observables_ED
-
 
 parser = argparse.ArgumentParser()
 parser.add_argument(

@@ -130,7 +130,8 @@ def test_needs_feature_grid(head):
 
 def test_peps_runs_under_shard_map():
     """netket evaluates the model inside shard_map."""
-    from jax.sharding import Mesh, PartitionSpec as P
+    from jax.sharding import Mesh
+    from jax.sharding import PartitionSpec as P
 
     x = features((2, 2, 2, 5))
     head = PEPSHead(bond_dim=2, init_scale=1.0)

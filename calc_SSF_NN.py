@@ -1,19 +1,19 @@
 #!/home/ihuarte/Escritorio/Ivan/NNs/.venv/bin/python
 
+import jax
 import netket as nk
 import numpy as np
-import jax
 
 jax.config.update("jax_enable_x64", True)
-import os
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
-from Hydra.saveNload import load_vstate
 from Hydra.correlations import correlations_ED, correlations_vstate
 from Hydra.label_utils import labels_from_artifact
+from Hydra.saveNload import load_vstate
 
 
 def get_nk_graph(cm_name, size, pbc=True):

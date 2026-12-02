@@ -1,14 +1,14 @@
 # MAIN WRAPPERS
 from .ARNN import ARNNWrapper
+from .ARNN.FluxModules.ARSplit import ARSplit
+from .ARNN.SingleModules.ARCNN import ARCNN
+from .ARNN.SingleModules.ARCvT3 import ARCvT3
+from .ARNN.SingleModules.ARMLP import ARMLP
 
 ############### NN.ARNN IMPORTATIONS #################
 from .ARNN.SingleModules.ARViT import ARViT
 from .ARNN.SingleModules.ARViT2D import ARViT2D
-from .ARNN.SingleModules.ARCvT3 import ARCvT3
-from .ARNN.SingleModules.ARCNN import ARCNN
-from .ARNN.SingleModules.ARMLP import ARMLP
-from .ARNN.FluxModules.ARSplit import ARSplit
-from .ARNN.Symm.ARSymm import ARC4v, ARTraslation, ARZ2
+from .ARNN.Symm.ARSymm import ARZ2, ARC4v, ARTraslation
 from .NN import NNWrapper
 
 ############### NN.NN IMPORTATIONS #################
@@ -35,9 +35,9 @@ from .NN.SingleModules import (
     CvT,
     CvT2,
     CvT3,
-    CvTsquad,
     CvTaps,
     CvTexp,
+    CvTsquad,
     DeepOutputHead,
     EDPPh,
     Factorized,
@@ -50,9 +50,9 @@ from .NN.SingleModules import (
     PCvT,
     PEPSHead,
     SiteHead,
+    SpinBTTNHead,
     SpinMPSHead,
     SpinTTNHead,
-    SpinBTTNHead,
     Sum,
     SzaboOutput,
     ViT2D,
@@ -61,7 +61,7 @@ from .NN.SingleModules import (
 )
 
 # Importation of symmetrization modules
-from .NN.Symm import C4v, Real, Z2, Traslation
+from .NN.Symm import Z2, C4v, Real, Traslation
 from .toolbox import CarreteSign, MarshallSign
 
 ############## NAMESPACES ################

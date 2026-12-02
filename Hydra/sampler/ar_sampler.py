@@ -30,7 +30,8 @@ from functools import partial
 import flax
 import jax
 from jax import numpy as jnp
-from jax.sharding import NamedSharding, PartitionSpec as P
+from jax.sharding import NamedSharding
+from jax.sharding import PartitionSpec as P
 from netket import config
 from netket import jax as nkjax
 from netket.sampler import ARDirectSampler, Sampler, SamplerState

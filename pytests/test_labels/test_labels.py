@@ -6,8 +6,8 @@ Run (CPU is enough):
 """
 
 import json
-import re
 import os
+import re
 import sys
 from types import SimpleNamespace
 

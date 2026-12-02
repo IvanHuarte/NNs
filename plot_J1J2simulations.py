@@ -1,18 +1,17 @@
 #!/home/ihuarte/Escritorio/Ivan/NNs/.venv/bin/python
 
+import jax
 import matplotlib.pyplot as plt
 import numpy as np
-import jax
 
 jax.config.update("jax_enable_x64", True)
-import os
 import argparse
-import re
 import glob
 import json
-from pathlib import Path
+import os
+import re
 import shutil
-
+from pathlib import Path
 
 fontsize_txt = 12
 fontsize_ticks = 15

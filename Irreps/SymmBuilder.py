@@ -1,9 +1,10 @@
+from typing import List
+
 import jax
 import jax.numpy as jnp
 import jax.numpy.linalg as jla
-from typing import List
 
-from Irreps.Symmetry import SIMMETRY, EXTERNAL_ARGS
+from Irreps.Symmetry import EXTERNAL_ARGS, SIMMETRY
 from Irreps.utils import _all_idx_combinations
 
 

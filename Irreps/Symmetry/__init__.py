@@ -1,4 +1,4 @@
-from .Simmetries import Z2, Traslation, Cn, Refl_H, Refl_V, Refl_D, Refl_AD
+from .Simmetries import Z2, Cn, Refl_AD, Refl_D, Refl_H, Refl_V, Traslation
 
 SIMMETRY = {
     "Z2": Z2,

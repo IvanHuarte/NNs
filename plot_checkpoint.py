@@ -1,22 +1,22 @@
 #!/home/ihuarte/Escritorio/Ivan/NNs/.venv/bin/python
-import numpy as np
 import jax
+import numpy as np
 
 jax.config.update("jax_platform_name", "gpu")
 jax.config.update("jax_enable_x64", True)
 
-import os
 import argparse
 import json
+import os
 import pathlib
+
 import orbax.checkpoint as ocp
 
-from Hydra.observables import modphase
-from Hydra.dynamic_plots import plot_modphase
 from Hydra.callback.utils import checkpoint_callback
+from Hydra.dynamic_plots import plot_modphase
 from Hydra.label_utils import labels_from_artifact
+from Hydra.observables import modphase
 from Hydra.saveNload import load_vstate
-
 
 parser = argparse.ArgumentParser()
 parser.add_argument(

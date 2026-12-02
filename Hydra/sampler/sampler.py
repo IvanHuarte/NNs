@@ -1,9 +1,8 @@
 import jax.numpy as jnp
 from netket.sampler import ARDirectSampler, MetropolisSampler
 
-from Hydra.sampler.ar_sampler import ARSampler
-
 from Hydra.sampler import RULES
+from Hydra.sampler.ar_sampler import ARSampler
 from Hydra.sampler.custom_rules import MultipleRules
 
 

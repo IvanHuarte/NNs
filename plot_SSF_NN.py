@@ -1,24 +1,27 @@
 #!/home/ihuarte/Escritorio/Ivan/NNs/.venv/bin/python
 
-import os
 import argparse
 import json
+import os
+
+import jax
 import matplotlib.pyplot as plt
 import matplotlib.transforms as mtransforms
-from matplotlib import patches
 import netket as nk
 import numpy as np
-import jax
+from matplotlib import patches
 
 jax.config.update("jax_enable_x64", True)
-import seaborn as sns
 import sys
 from pathlib import Path
+
+import seaborn as sns
 
 # Añadir el directorio chebyoxa
 sys.path.append(str(Path(__file__).resolve().parent.parent / "chebyoxa"))
 
 import chebyoxa.utils as utils
+
 from Hydra.label_utils import labels_from_artifact
 
 parser = argparse.ArgumentParser()

@@ -83,7 +83,8 @@ def test_invariant_under_grid_translations(shift):
 
 def test_runs_under_shard_map():
     """netket evaluates the model inside shard_map: a constant scan carry is rejected there."""
-    from jax.sharding import Mesh, PartitionSpec as P
+    from jax.sharding import Mesh
+    from jax.sharding import PartitionSpec as P
 
     x = features()
     head = MPSHead(bond_dim=3, init_scale=1.0)

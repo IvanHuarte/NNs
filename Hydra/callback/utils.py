@@ -11,7 +11,7 @@ matplotlib.rcParams["figure.raise_window"] = False
 
 warnings.filterwarnings("ignore", message="qt.svg")
 
-from Hydra.label_utils import labels_from_artifact  # noqa: E402, matplotlib is set up first
+from Hydra.label_utils import labels_from_artifact  # noqa: E402
 
 # Older artifacts stored the energies divided by 4 (Pauli -> S units) while
 # checkpoint metrics kept the raw Hamiltonian value. New artifacts carry

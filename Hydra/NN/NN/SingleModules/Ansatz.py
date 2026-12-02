@@ -1,7 +1,7 @@
-import flax.linen as nn
-import jax.numpy as jnp
 from typing import Callable
 
+import flax.linen as nn
+import jax.numpy as jnp
 from netket.models.jastrow import Jastrow
 
 

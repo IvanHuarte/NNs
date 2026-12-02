@@ -1,8 +1,9 @@
-from Hydra import sampler
 import flax.linen as nn
 import jax
 import jax.numpy as jnp
-from netket.utils.types import PyTree, PRNGKeyT
+from netket.utils.types import PRNGKeyT, PyTree
+
+from Hydra import sampler
 
 
 def hilbert_state(

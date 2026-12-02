@@ -6,16 +6,16 @@ import os
 os.environ.setdefault("MPLBACKEND", "Agg")
 
 import argparse
+import gc
 import glob
 import json
+import multiprocessing as mp
 import re
 import shutil
 from pathlib import Path
-import multiprocessing as mp
-import gc
 
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
 
 # ---------------------------
 # Config tipográfica/estética

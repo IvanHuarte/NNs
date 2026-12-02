@@ -1,22 +1,22 @@
-import os
 import copy
 import json
+import os
 
 import flax.linen as nn
 import jax
-import numpy as np
 import jax.numpy as jnp
 import netket as nk
+import numpy as np
 import orbax.checkpoint as ocp
 
 from Hydra.NN import (
     EXTERNAL_ARGS,
+    __all_AR__,
     __all_single__,
     __all_wrappers__,
-    __all_AR__,
     flux_submodule_dict,
-    submodule_tags,
     get_submodules,
+    submodule_tags,
     symm_submodule_dict,
     wrapper_submodule_dict,
 )

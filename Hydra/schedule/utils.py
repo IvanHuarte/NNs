@@ -1,5 +1,6 @@
-import jax.numpy as jnp
 import ast
+
+import jax.numpy as jnp
 
 from Hydra.schedule import SCHEDULES
 from Hydra.utils import print_tree  # noqa: F401, loads netket, which turns on jax x64

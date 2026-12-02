@@ -1,4 +1,5 @@
 import jax.numpy as jnp
+
 from Hydra.utils import Translations2D
 
 

@@ -16,7 +16,9 @@ squad_mod = sys.modules[
     "Hydra.NN.NN.SingleModules.CvTsquad"
 ]  # the package rebinds the name to the class
 from Hydra.NN.precision import set_network_dtype  # noqa: E402
-from pytests.test_equivariance._trasl_equiv_check import traslation_equivariant  # noqa: E402
+from pytests.test_equivariance._trasl_equiv_check import (
+    traslation_equivariant,  # noqa: E402
+)
 
 key = jax.random.PRNGKey(0)
 STD = dict(

@@ -1,23 +1,24 @@
 #!/home/ihuarte/Escritorio/Ivan/NNs/.venv/bin/python
 
 import jax.numpy as jnp
+import matplotlib
 import netket as nk
 import numpy as np
-import matplotlib
 
 matplotlib.rcParams["agg.path.chunksize"] = 10000
 matplotlib.rcParams["path.simplify"] = True
 matplotlib.rcParams["path.simplify_threshold"] = 1.0
-import matplotlib.pyplot as plt
-import matplotlib.colors as colors
-import seaborn as sns
 import json
 from pathlib import Path
 
+import matplotlib.colors as colors
+import matplotlib.pyplot as plt
+import seaborn as sns
+
 from Hydra.dynamic_plots import (
     batch_modphase_plotter,
-    plot_M_sector_hist,
     plot_cum_contributors,
+    plot_M_sector_hist,
     plot_weighted_phase_hist,
 )
 

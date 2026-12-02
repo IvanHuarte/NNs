@@ -1,11 +1,11 @@
 from .BestIterKeeper import BestIterKeeper
 from .Checkpoint import Checkpoint
 from .EnergyPlotter import EnergyPlotter
-from .ModPhasePlotter import ModPhasePlotter
-from .SanityMonitor import SanityMonitor
 from .LeavesGradient import LeavesGradient
-from .StepTimer import StepTimer
+from .ModPhasePlotter import ModPhasePlotter
 from .plot_backend import select_matplotlib_backend
+from .SanityMonitor import SanityMonitor
+from .StepTimer import StepTimer
 
 select_matplotlib_backend()
 

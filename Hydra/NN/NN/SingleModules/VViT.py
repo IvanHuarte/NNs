@@ -1,9 +1,10 @@
+from functools import partial
+
 import flax.linen as nn
 import jax
 import jax.numpy as jnp
 import netket as nk
 from einops import rearrange
-from functools import partial
 
 
 def extract_patches2d(x, patch_size):

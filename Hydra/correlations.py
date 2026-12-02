@@ -1,6 +1,6 @@
-from netket.operator.spin import sigmax, sigmay, sigmaz
-from netket.hilbert import Spin
 import numpy as np
+from netket.hilbert import Spin
+from netket.operator.spin import sigmax, sigmay, sigmaz
 
 
 def correlations_ED(size, phi):

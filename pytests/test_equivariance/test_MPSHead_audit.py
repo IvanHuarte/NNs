@@ -265,6 +265,7 @@ def test_nilpotent_init_through_storage_keeps_a_warm_start():
     import copy
 
     import netket as nk
+
     from Hydra.NN.Hydra import Hydra
 
     L = 4
@@ -355,6 +356,7 @@ def test_spin_flags_refuse_a_backbone_without_spins(flag):
     import copy
 
     import netket as nk
+
     from Hydra.NN.Hydra import Hydra
     from Hydra.NN.NN.SingleModules.SpinMPSHead import SpinMPSHead
     from Hydra.NN.NN.SingleModules.ViT2D import Tokenize

@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 import scipy as sp
 
-from Irreps.SymmBuilder import SymmGroup
 from Hydra.exact_diagonalization import irrep_exact_diag
+from Irreps.SymmBuilder import SymmGroup
 
 
 def dense_irrep_ed(hi, H, symmetries, irrep, lattice_size):

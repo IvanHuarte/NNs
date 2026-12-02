@@ -1,15 +1,15 @@
 #!/home/ihuarte/Escritorio/Ivan/NNs/.venv/bin/python
 
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import jax.numpy as jnp
+import matplotlib
+import matplotlib.colors as colors
+import matplotlib.pyplot as plt
 import netket as nk
 import numpy as np
-import matplotlib
-import matplotlib.pyplot as plt
-import matplotlib.colors as colors
 import seaborn as sns
 
 cmap = colors.LinearSegmentedColormap.from_list(
@@ -19,8 +19,8 @@ cmap = colors.LinearSegmentedColormap.from_list(
 matplotlib.rcParams["font.size"] = 12
 
 from CouplingModel import ModelFactory
-from Irreps.SymmBuilder import SymmGroup
 from Irreps.BasisBuilder import OrbitDiagonalizer
+from Irreps.SymmBuilder import SymmGroup
 from Irreps.utils import _all_idx_combinations
 
 path = str(Path(__file__).resolve().parent) + "/"

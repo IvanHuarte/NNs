@@ -595,7 +595,8 @@ def test_jit_vmap_and_lax_map_over_chunks():
 
 def test_runs_under_shard_map():
     """netket evaluates the model inside shard_map."""
-    from jax.sharding import Mesh, PartitionSpec as P
+    from jax.sharding import Mesh
+    from jax.sharding import PartitionSpec as P
 
     x = jnp.asarray(np.random.default_rng(8).standard_normal((2, 3, 3, 5)))
     head = SpinBTTNHead(token_size=(2, 2), init_scale=0.5)

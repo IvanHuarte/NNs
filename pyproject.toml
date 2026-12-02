@@ -63,7 +63,7 @@ force-exclude = true
 [tool.ruff.lint]
 # Errors only: syntax errors and undefined names. Further rule families are
 # added one at a time, each in its own commit.
-select = ["E4", "E7", "E9", "F"]
+select = ["E4", "E7", "E9", "F", "I"]
 
 [tool.ruff.lint.per-file-ignores]
 # Packages re-export their modules and classes.

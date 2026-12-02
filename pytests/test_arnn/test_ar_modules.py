@@ -17,15 +17,15 @@ import pytest
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
 from Hydra.NN import (  # noqa: E402
-    ARC4v,
     ARCNN,
-    ARCvT3,
     ARMLP,
+    ARZ2,
+    ARC4v,
+    ARCvT3,
     ARNNWrapper,
     ARSplit,
     ARTraslation,
     ARViT2D,
-    ARZ2,
     ViT2D,
 )
 from Hydra.NN.ARNN.ordering import ORDERS, UnitGrid, grid_order  # noqa: E402

@@ -342,6 +342,7 @@ def test_energy_plotter_without_ed(tmp_path):
 
 def test_schedule_annotations_centred():
     import matplotlib.pyplot as plt
+
     from Hydra.callback.utils import plot_schedule_setup
 
     fig, ax = plt.subplots()

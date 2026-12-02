@@ -19,9 +19,9 @@ from .SingleModules import (
     CvT,
     CvT2,
     CvT3,
-    CvTsquad,
     CvTaps,
     CvTexp,
+    CvTsquad,
     DeepOutputHead,
     FinalFF,
     Mean,
@@ -30,16 +30,16 @@ from .SingleModules import (
     PCvT,
     PEPSHead,
     SiteHead,
+    SpinBTTNHead,
     SpinMPSHead,
     SpinTTNHead,
-    SpinBTTNHead,
     Sum,
     SzaboOutput,
     ViT2D,
     ViT2DSpins,
     VViT,
 )
-from .Symm import C4v, Real, Z2, Traslation
+from .Symm import Z2, C4v, Real, Traslation
 
 
 # Wrapper over an Autoregressive Neural Network

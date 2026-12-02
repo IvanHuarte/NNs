@@ -42,8 +42,8 @@ def reeval(json_path, mode, n_samples, chunk, n_discard):
 
     jax.config.update("jax_enable_x64", True)
     import numpy as np
-    from CouplingModel import ModelFactory
 
+    from CouplingModel import ModelFactory
     from Hydra.NN.utils import load_pytree, resolve_best_orbax
     from Hydra.saveNload import load_vstate
 

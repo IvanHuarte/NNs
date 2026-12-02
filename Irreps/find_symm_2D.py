@@ -28,7 +28,6 @@ cmap = colors.LinearSegmentedColormap.from_list(
 matplotlib.rcParams["font.size"] = 12
 
 from CouplingModel import ModelFactory
-
 from Irreps.SymmBuilder import SymmGroup, _all_idx_combinations
 
 path = str(Path(__file__).resolve().parent) + "/"

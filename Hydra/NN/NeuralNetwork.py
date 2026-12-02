@@ -7,11 +7,11 @@ from Hydra.NN import (
     __all_single__,
     __all_symm__,
     __all_wrappers__,
-    wrapper_submodule_dict,
     flux_submodule_dict,
-    symm_submodule_dict,
     submodule_tags,
+    symm_submodule_dict,
     undefined_submodule_number,
+    wrapper_submodule_dict,
 )
 from Hydra.NN.utils import insert_external_kwargs, preprocess_setup
 from Hydra.utils import print_tree

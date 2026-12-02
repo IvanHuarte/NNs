@@ -1,18 +1,18 @@
 #!/home/ihuarte/Escritorio/Ivan/NNs/.venv/bin/python
 
+import json
+from pathlib import Path
+
 import jax.numpy as jnp
+import matplotlib
+import matplotlib.colors as colors
+import matplotlib.pyplot as plt
 import netket as nk
 import numpy as np
 import numpy.linalg
 import scipy as sp
 import scipy.linalg
-import matplotlib
-import matplotlib.pyplot as plt
-import matplotlib.colors as colors
 import seaborn as sns
-import json
-from pathlib import Path
-
 
 cmap = colors.LinearSegmentedColormap.from_list(
     "Spectral_soft", sns.color_palette("Spectral", 256, desat=0.7)

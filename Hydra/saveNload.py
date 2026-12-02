@@ -11,6 +11,7 @@ import numpy as np
 import orbax.checkpoint as ocp
 import scipy as sp
 from netket.sampler.metropolis import MetropolisSamplerState
+
 from CouplingModel import ModelFactory
 
 from .NN.NeuralNetwork import NeuralNetwork

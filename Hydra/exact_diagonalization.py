@@ -4,7 +4,6 @@ from dataclasses import dataclass
 import numpy as np
 import scipy as sp
 
-
 equivariant_arch = ["Sequivariant", "SequivariantX"]
 
 
@@ -108,15 +107,14 @@ def _sequivariant_stride(template, storage, symm_wrapper, lattice_size):
     import contextlib
     import io
 
+    import flax.linen as nn
     import jax
     import jax.numpy as jnp
-    import flax.linen as nn
+    import netket as nk
 
     from Hydra.NN.NeuralNetwork import NeuralNetwork
     from Hydra.NN.NN.FluxModules.Sequivariant import Sequivariant
     from Hydra.NN.utils import setup_from_template
-
-    import netket as nk
 
     with contextlib.redirect_stdout(io.StringIO()):
         setup = setup_from_template(

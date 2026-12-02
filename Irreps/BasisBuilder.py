@@ -1,8 +1,10 @@
-from typing import Tuple, List
-import scipy as sp
+from typing import List, Tuple
+
 import jax
 import jax.numpy as jnp
 import netket as nk
+import scipy as sp
+
 from Irreps.SymmBuilder import SymmGroup
 from Irreps.utils import _all_idx_combinations
 

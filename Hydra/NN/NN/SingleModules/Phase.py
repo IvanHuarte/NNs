@@ -1,9 +1,11 @@
+from typing import Callable, Tuple
+
 import flax.linen as nn
 import jax
-import netket as nk
-import jax.typing as jt
 import jax.numpy as jnp
-from typing import Tuple, Callable
+import jax.typing as jt
+import netket as nk
+
 from Hydra.NN.toolbox import DepthPointwiseConv, MarshallSign
 
 DTYPE = jnp.float64

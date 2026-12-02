@@ -13,7 +13,6 @@ import sys
 
 from Hydra.label_utils import labels_from_artifact
 
-
 #### MAIN ####
 
 parser = argparse.ArgumentParser()

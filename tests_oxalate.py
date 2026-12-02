@@ -4,12 +4,8 @@ import jax
 jax.config.update("jax_enable_x64", True)
 import json
 
-
 # Añadir el directorio chebyoxa al path
-
-
 from CouplingModel.model.model import Oxalate
-
 
 a = 0.2
 theta = 9.0
