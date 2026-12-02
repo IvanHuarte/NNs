@@ -63,7 +63,7 @@ force-exclude = true
 [tool.ruff.lint]
 # Errors only: syntax errors and undefined names. Further rule families are
 # added one at a time, each in its own commit.
-select = ["E4", "E9", "F63", "F7", "F82"]
+select = ["E4", "E7", "E9", "F63", "F7", "F82"]
 
 [tool.ruff.lint.per-file-ignores]
 # Scripts and tests set the environment (XLA flags, x64, sys.path) before
@@ -74,6 +74,14 @@ select = ["E4", "E9", "F63", "F7", "F82"]
 "{VMC_simulation,tests_oxalate,plot_checkpoint,calc_SSF_NN,plot_J1J2simulations,ED_inspection,plot_phase,plot_SSF_NN,plot_LRsweep,experiment,calc_observables_from_folder}.py" = ["E402"]
 # The unreachable code after exit(0) still uses the commented-out figure fig1.
 "Irreps/find_symm_orbit.py" = ["F821"]
+# Physics notation: O for the log-derivatives (Jacobian), l and r for the
+# left and right children of a tree node, l for the spin-down mask.
+"Hydra/NN/ARNN/base.py" = ["E741"]
+"Hydra/NN/NN/SingleModules/SpinBTTNHead.py" = ["E741"]
+"Hydra/callback/LeavesGradient/LeavesGradient.py" = ["E741"]
+"Hydra/callback/SanityMonitor/metrics.py" = ["E741"]
+"Hydra/callback/introspection.py" = ["E741"]
+"pytests/test_equivariance/test_SpinBTTNHead.py" = ["E741"]
 
 [tool.pytest.ini_options]
 testpaths = ["pytests"]

@@ -90,7 +90,7 @@ class NeuralNetwork:
     def get_model_class(self, module_name):
         try:
             return REGISTRY[module_name]
-        except:
+        except KeyError:
             module_name = module_name.split("_")[0]
             return REGISTRY[module_name]
 

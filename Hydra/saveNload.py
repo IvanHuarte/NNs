@@ -90,7 +90,7 @@ def save_results(
             setup["_artifacts"]["x_ED_irrep"] = path_ED_irrep
 
     # Save modulus and phase from vstate and/or xED
-    if not "modphase" in setup["_artifacts"]:
+    if "modphase" not in setup["_artifacts"]:
         setup["_artifacts"]["modphase"] = {}
     if modphase is not None:
         modphase_path = write_folder + sim_label + "_modphase_vstate.txt"

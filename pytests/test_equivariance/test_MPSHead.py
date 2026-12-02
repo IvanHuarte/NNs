@@ -254,7 +254,10 @@ def test_full_stack_of_the_10x10_job_is_symmetric():
     )
     p = hydra.model.init(jax.random.key(3), jnp.ones((1, L * L)))
     x = spins(4)  # (4, L, L, 1)
-    f = lambda y: hydra.model.apply(p, y.reshape(y.shape[0], L * L))
+
+    def f(y):
+        return hydra.model.apply(p, y.reshape(y.shape[0], L * L))
+
     ref = f(x)
     images = [jnp.roll(x, 1, axis=1), jnp.roll(x, 3, axis=2), -x] + list(c4v_images(x))
     for y in images:

@@ -53,7 +53,7 @@ for sweep in sweep_cases:
 
         for alpha in alphas:
             alpha_files = [file for file in json_objects if alpha in file]
-            if not alpha in tree_files[sweep].keys():
+            if alpha not in tree_files[sweep].keys():
                 tree_files[sweep][alpha] = {}
             tree_files[sweep][alpha][size_name] = alpha_files
 

@@ -360,7 +360,7 @@ class Lattice:
             terms = [(p0, self.periodic_neighbor(p1)) for p0, p1 in terms]
 
         neigh = [self.lat2atom_idx(l_p) for l_p in terms]
-        neigh = [n for n in neigh if not None in n]
+        neigh = [n for n in neigh if None not in n]
 
         [neighbors[i].append(j) for i, j in neigh]
 

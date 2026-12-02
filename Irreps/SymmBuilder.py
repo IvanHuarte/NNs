@@ -32,7 +32,7 @@ class SymmGroup:
         group_label = []
 
         for symm_name, symm_setup in setup.items():
-            if symm_setup["on"] == False:
+            if symm_setup["on"] == False:  # noqa: E712, a missing or null "on" is not "off"
                 continue
 
             init_kwargs = dict(

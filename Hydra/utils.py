@@ -88,7 +88,8 @@ def Translations2D_vmap(
     yy, xx = jnp.meshgrid(ys, xs, indexing="ij")
     shift_idx = jnp.stack([yy, xx], axis=-1)
 
-    roll = lambda x, shift: jnp.roll(x, shift=shift, axis=(-3, -2))
+    def roll(x, shift):
+        return jnp.roll(x, shift=shift, axis=(-3, -2))
 
     return jax.vmap(jax.vmap(roll, in_axes=(None, 0)), in_axes=(None, 0))(x, shift_idx)
 

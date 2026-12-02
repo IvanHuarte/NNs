@@ -111,7 +111,7 @@ def _nn_panel(nn_name, nn_evol_setup):
         table.add_column(col)
     for stage, setup in nn_evol_setup.items():
         load = setup.get("load")
-        load = "  ".join("{}:{}→{}".format(*l) for l in load) if load else ""
+        load = "  ".join("{}:{}→{}".format(*entry) for entry in load) if load else ""
         other = [k for k in setup if k not in ("template", "load") and setup[k]]
         table.add_row(
             stage,

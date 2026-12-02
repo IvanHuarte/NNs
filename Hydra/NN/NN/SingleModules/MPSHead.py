@@ -159,9 +159,9 @@ class MPSHead(nn.Module):
             mask = np.tile(np.triu(np.ones((D, D)), 1).ravel(), n)[
                 :, None
             ]  # (n*D*D, 1), over (C, n*D*D, 2)
-            kernel_init = lambda key, shape, dtype, f=kernel_init: (
-                f(key, shape, dtype) * mask
-            ).astype(dtype)
+
+            def kernel_init(key, shape, dtype, f=kernel_init):
+                return (f(key, shape, dtype) * mask).astype(dtype)
 
         x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE)(x.astype(DTYPE))
         mats = CDense(n * D * D, param_dtype=DTYPE, kernel_init=kernel_init)(x)

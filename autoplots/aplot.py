@@ -98,7 +98,9 @@ def parse(argv):
 
 
 def default_name(kind, s):
-    clean = lambda v: re.sub(r"[^\w.-]+", "", v)
+    def clean(v):
+        return re.sub(r"[^\w.-]+", "", v)
+
     if kind == "xy":
         return clean(
             f"{s['y']}_vs_{s['x']}" + (f"_by_{s['hue']}" if s.get("hue") else "")

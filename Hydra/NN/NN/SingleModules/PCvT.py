@@ -100,14 +100,16 @@ class RelPosAttention(nn.Module):
         if C % h != 0:
             raise ValueError(f"PCvT: channels={C} not divisible by n_heads={h}")
         d = C // h
-        dense = lambda name, init=nn.linear.default_kernel_init, bias=False: nn.Dense(
-            C,
-            use_bias=bias,
-            dtype=DTYPE,
-            param_dtype=DTYPE,
-            kernel_init=init,
-            name=name,
-        )
+
+        def dense(name, init=nn.linear.default_kernel_init, bias=False):
+            return nn.Dense(
+                C,
+                use_bias=bias,
+                dtype=DTYPE,
+                param_dtype=DTYPE,
+                kernel_init=init,
+                name=name,
+            )
 
         # local context (CvT3: one depthwise conv per projection; here shared)
         c = x + DepthwiseConv(kernel_size=self.kernel, name="local")(x)
@@ -153,7 +155,9 @@ class PCvTBlock(nn.Module):
     @nn.compact
     def __call__(self, x: jt.ArrayLike) -> jt.ArrayLike:
         C = x.shape[-1]
-        norm = lambda name: nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name=name)
+
+        def norm(name):
+            return nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name=name)
 
         x = x + RelPosAttention(
             n_heads=self.n_heads,

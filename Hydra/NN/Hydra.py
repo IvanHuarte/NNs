@@ -181,7 +181,7 @@ class Hydra(NeuralNetwork):
             Input dimension. If not provided, inferred from lattice_size.
         """
 
-        assert "lattice_size" in self.external_args or N != None, (
+        assert "lattice_size" in self.external_args or N is not None, (
             "No size info (N) in internal state 'external_args' nor local "
         )
         if N is None:

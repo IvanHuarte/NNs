@@ -136,14 +136,20 @@ def test_gradient_matches_finite_differences_of_the_definition():
     rng = np.random.default_rng(5)
     for _ in range(3):
         v = jax.tree.map(lambda a: rng.standard_normal(a.shape), p)
-        dot = lambda g: sum(
-            float(jnp.vdot(a, b))
-            for a, b in zip(jax.tree.leaves(g), jax.tree.leaves(v))
-        )
+
+        def dot(g):
+            return sum(
+                float(jnp.vdot(a, b))
+                for a, b in zip(jax.tree.leaves(g), jax.tree.leaves(v))
+            )
+
         h = 1e-6
-        f = lambda t: reference_log_psi(
-            jax.tree.map(lambda a, b: a + t * b, p, v), x, 3, 2
-        )
+
+        def f(t):
+            return reference_log_psi(
+                jax.tree.map(lambda a, b: a + t * b, p, v), x, 3, 2
+            )
+
         d = f(h) - f(-h)
         d = (d.real + 1j * ((d.imag + np.pi) % (2 * np.pi) - np.pi)).sum() / (2 * h)
         np.testing.assert_allclose(
@@ -215,10 +221,13 @@ def test_identical_to_frozen_copy(dtype):
             precision.set_network_dtype("float32")
             old.DTYPE = jnp.float32
         try:
-            f = lambda h: (
-                h.apply(p, x),
-                jax.grad(lambda q: jnp.sum(jnp.abs(h.apply(q, x)) ** 2))(p),
-            )
+
+            def f(h):
+                return (
+                    h.apply(p, x),
+                    jax.grad(lambda q: jnp.sum(jnp.abs(h.apply(q, x)) ** 2))(p),
+                )
+
             (yn, gn), (yo, go) = f(new_h), f(old_h)
         finally:
             precision.set_network_dtype("float64")

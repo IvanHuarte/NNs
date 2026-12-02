@@ -137,7 +137,10 @@ def _energy_bound(H):
         ).operators
     except AttributeError:
         return np.inf
-    dense = lambda o: o.todense() if hasattr(o, "todense") else np.asarray(o)
+
+    def dense(o):
+        return o.todense() if hasattr(o, "todense") else np.asarray(o)
+
     return float(sum(np.linalg.norm(dense(o), 2) for o in ops))
 
 
@@ -177,7 +180,10 @@ class _Tracker:
             ok_new, ok_old = self.passes(rec), self.passes(b)
             if ok_new != ok_old:
                 return ok_new
-            near = lambda r: r["energy"] <= e_low + self.window * abs(e_low)
+
+            def near(r):
+                return r["energy"] <= e_low + self.window * abs(e_low)
+
             if not near(b):  # the kept state fell behind the energy front
                 return near(rec)
             return near(rec) and rec["vscore"] < b["vscore"]

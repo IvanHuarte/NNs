@@ -62,7 +62,10 @@ def test_cvtaps_strided_stage_translation_invariant():
     x = spins(6).reshape(-1, *L, 1)
     m = CvTapsWorkerStage(n_CP_blocks=1, channels=8, n_heads=2, strides=(2, 2))
     p = m.init(jax.random.PRNGKey(1), x)
-    f = lambda y: m.apply(p, y).mean(axis=(1, 2))
+
+    def f(y):
+        return m.apply(p, y).mean(axis=(1, 2))
+
     np.testing.assert_allclose(f(jnp.roll(x, 1, axis=1)), f(x), atol=1e-12)
 
 

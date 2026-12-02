@@ -153,7 +153,9 @@ class MultiLayerPerceptron(nn.Module):
             # We cannot use LayerNorm when the output has size 1, since
             # that would destroy the data.
             if w == 1:
-                normalizer = lambda x: x
+
+                def normalizer(x):
+                    return x
             else:
                 normalizer = nn.LayerNorm(param_dtype=REAL_DTYPE)
             x = self.activation_function(

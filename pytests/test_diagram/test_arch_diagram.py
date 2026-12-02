@@ -123,7 +123,7 @@ def test_connectors_are_continuous():
     ).draw_architecture()
     lines = text.splitlines()
     width = max(map(len, lines))
-    lines = [l.ljust(width) for l in lines]
+    lines = [line.ljust(width) for line in lines]
     box_chars = set("═║╔╗╚╝╦╩╬╭╮╰╯─│╨╥")
     comes_from_above = set("║╩╝╚╨╬╔╗")
     for a, b in zip(lines, lines[1:]):
@@ -176,7 +176,7 @@ def test_merge_symbol_is_just_above_the_merge_node():
         }
     ).draw_architecture()
     lines = text.splitlines()
-    i = next(i for i, l in enumerate(lines) if "Π" in l and ":" not in l)
+    i = next(i for i, line in enumerate(lines) if "Π" in line and ":" not in line)
     merge_node = lines[i + 1].index("╦")
     assert lines[i + 1].lstrip().startswith("╚")
     assert abs(lines[i].index("Π") - merge_node) <= 1

@@ -41,7 +41,10 @@ def energyVSirrep(
         # ENERGY per site (results units); the ED references too
         res = artifact["results"]
         N = int(np.prod(artifact["CM"]["size"]))
-        per_site = lambda e: None if e is None else e / N
+
+        def per_site(e):
+            return None if e is None else e / N
+
         E.append(res.get("E_best_per_site", per_site(res["E_best"])))
         E_ED_global = per_site(res["E_gr_global"])
         E_ED_irrep.append(per_site(res["E_gr_irrep"]))

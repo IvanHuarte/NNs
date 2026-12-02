@@ -71,7 +71,7 @@ class SamplerFactory:
                 try:
                     J1_nn = jnp.array(J1_nn)
                     J2_nn = jnp.array(J2_nn)
-                except:
+                except Exception:
                     raise ValueError(
                         "This lattice cannot be implemented fro J1-J2 exchange rule, since have irregular neighbors array."
                     )

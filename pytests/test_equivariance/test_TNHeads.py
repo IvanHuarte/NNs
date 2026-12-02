@@ -259,7 +259,10 @@ def test_built_by_hydra_from_storage(name, kw, alone):
     )
     x = spins(L)
     p = hydra.model.init(jax.random.key(0), x.reshape(-1, L * L))
-    f = lambda y: hydra.model.apply(p, y.reshape(y.shape[0], L * L))
+
+    def f(y):
+        return hydra.model.apply(p, y.reshape(y.shape[0], L * L))
+
     ref = f(x)
     assert np.all(np.isfinite(np.asarray(ref)))
     for y in (jnp.roll(x, 1, axis=1), jnp.roll(x, 1, axis=2), -x):

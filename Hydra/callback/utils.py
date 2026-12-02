@@ -39,8 +39,8 @@ def plot_schedule_setup(ax, setup):
 
         period_label = f"{''.join(mode)}"
         if epo > ins_th:
-            for l in lr:
-                period_label += f"\n{l}"
+            for rate in lr:
+                period_label += f"\n{rate}"
 
         ax.text(
             cum_epoch + epo / 2,

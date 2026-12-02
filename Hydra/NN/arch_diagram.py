@@ -60,7 +60,7 @@ class Block:
 
     @property
     def width(self):
-        return max((len(l) for l in self.lines), default=0)
+        return max((len(line) for line in self.lines), default=0)
 
     @property
     def height(self):
@@ -69,7 +69,7 @@ class Block:
 
 def _pad(block, left, width):
     return Block(
-        [(" " * left + l).ljust(width) for l in block.lines], block.axis + left
+        [(" " * left + line).ljust(width) for line in block.lines], block.axis + left
     )
 
 
@@ -173,7 +173,9 @@ def parallel(branches, label=None, merge=None):
     padded = []
     for p, b in zip(positions, branches):
         filler = (" " * b.axis + "║").ljust(b.width)
-        lines = [l.ljust(b.width) for l in b.lines] + [filler] * (height - b.height)
+        lines = [line.ljust(b.width) for line in b.lines] + [filler] * (
+            height - b.height
+        )
         padded.append((p, lines))
     for i in range(height):
         row = [" "] * width
@@ -379,7 +381,9 @@ def draw_architecture(setup, params=None, show_attrs=False):
         ]
     )
 
-    lines = header + ([""] if header else []) + [l.rstrip() for l in diagram.lines]
+    lines = (
+        header + ([""] if header else []) + [line.rstrip() for line in diagram.lines]
+    )
     if drawer.legend:
         lines.append("")
         lines += [f"{sym:>6} : {meaning}" for sym, meaning in drawer.legend.items()]

@@ -192,8 +192,8 @@ class Encoder(nn.Module):
 
     def __call__(self, x):
 
-        for l in self.layers:
-            x = l(x)
+        for layer in self.layers:
+            x = layer(x)
 
         return x
 

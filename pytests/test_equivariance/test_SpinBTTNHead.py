@@ -434,7 +434,10 @@ def test_built_by_hydra_with_z2(L, even):
     )
     x = spins(L)
     p = hydra.model.init(jax.random.key(0), x.reshape(-1, L * L))
-    f = lambda y: hydra.model.apply(p, y.reshape(y.shape[0], L * L))
+
+    def f(y):
+        return hydra.model.apply(p, y.reshape(y.shape[0], L * L))
+
     ref = f(x)
     assert np.all(np.isfinite(np.asarray(ref)))
     for y in (jnp.roll(x, 1, axis=1), jnp.roll(x, 2, axis=2)):
@@ -577,7 +580,10 @@ def test_jit_vmap_and_lax_map_over_chunks():
     head = SpinBTTNHead(token_size=(2, 2), init_scale=0.5)
     p = head.init(jax.random.key(0), x)
     ref = head.apply(p, x)
-    f = lambda c: head.apply(p, c)
+
+    def f(c):
+        return head.apply(p, c)
+
     chunks = x.reshape(3, 4, 3, 3, 6)
     for out in (
         jax.jit(head.apply)(p, x),

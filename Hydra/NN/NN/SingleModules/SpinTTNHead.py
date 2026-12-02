@@ -212,9 +212,10 @@ def spin_leaves(x, token_size, leaf_dim, features, init_scale, real, dtype):
     y = nn.Dense(K * h, dtype=dtype, param_dtype=dtype)(x.astype(dtype))
     y = nn.LayerNorm(dtype=dtype, param_dtype=dtype)(nn.silu(y).reshape(B, H, W, K, h))
     kernel_init = nn.initializers.normal(init_scale / np.sqrt(h))
-    e0 = lambda key, shape, dtype: (
-        jnp.zeros(shape, dtype).at[(0,) * len(shape)].set(1)
-    )  # leaf bias = e0
+
+    def e0(key, shape, dtype):
+        return jnp.zeros(shape, dtype).at[(0,) * len(shape)].set(1)  # leaf bias = e0
+
     if real:
         return nn.Dense(
             leaf_dim,
@@ -278,9 +279,12 @@ class SpinTTNHead(nn.Module):
         leaves = spin_leaves(
             x, self.token_size, d0, self.features, self.init_scale, self.real, DTYPE
         )
-        node = lambda name, out, n_in: node_param(
-            self, name, isometry_init(not self.real), (out, n_in), self.real, DTYPE
-        )
+
+        def node(name, out, n_in):
+            return node_param(
+                self, name, isometry_init(not self.real), (out, n_in), self.real, DTYPE
+            )
+
         w1 = node("w_token", d1, d0**K)
         w2 = node("w_row", d2, d1**W)
         w3 = node("w_top", 1, d2**H)

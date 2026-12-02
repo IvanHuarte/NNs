@@ -119,7 +119,9 @@ class Exchange(MetropolisRule):
         # Select one neighbor within the group per sample
         keys = jax.random.split(key3, n_samples)
 
-        single_rand = lambda k, nn: jax.random.randint(k, (), 0, self.nn_dim[nn])
+        def single_rand(k, nn):
+            return jax.random.randint(k, (), 0, self.nn_dim[nn])
+
         nn_at_rand = jax.vmap(single_rand)(keys, nn_rand)
 
         s1 = self.neighbors[s0, nn_rand, nn_at_rand]

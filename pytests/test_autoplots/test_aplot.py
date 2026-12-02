@@ -112,7 +112,10 @@ def test_index_columns(runs):
 
 def test_where_syntax(runs):
     df = idx.load_index([str(runs)], verbose=False)
-    jobs = lambda w: sorted(idx.select(df, w)["job"])
+
+    def jobs(w):
+        return sorted(idx.select(df, w)["job"])
+
     assert jobs("net='CvT3' and dtype=='float32' and not vscore>0.1") == ["a", "c", "e"]
     assert jobs("irrep==001") == ["b"]
     assert jobs("name~='ViT'") == ["d"]

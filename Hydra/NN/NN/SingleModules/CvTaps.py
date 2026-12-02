@@ -20,7 +20,8 @@ DTYPE = jnp.float64
 
 def vmap_P_traslations(x, P_shifts):
 
-    batched_traslations = lambda x, shift: jnp.roll(x, shift=shift, axis=(0, 1))
+    def batched_traslations(x, shift):
+        return jnp.roll(x, shift=shift, axis=(0, 1))
 
     return jax.vmap(batched_traslations)(x, P_shifts)
 

@@ -39,7 +39,7 @@ def recursive_plots(grouped_paths, modes, plot_config, folder, static_through_pl
     mode, remaining_modes = modes.split("|", 1) if "|" in modes else (modes, "")
 
     for k, v in grouped_paths.items():
-        if not "|" in remaining_modes:  # isinstance(list(v.values())[0], list):
+        if "|" not in remaining_modes:  # isinstance(list(v.values())[0], list):
             plot_artifact_batch(
                 v,
                 plot_config,

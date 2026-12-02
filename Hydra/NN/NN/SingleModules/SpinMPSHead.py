@@ -143,9 +143,10 @@ class SpinMPSHead(nn.Module):
             kernel_init = nn.initializers.normal(self.init_scale / np.sqrt(y.shape[-1]))
             if self.init_type == "nilpotent":
                 mask = np.tile(np.triu(np.ones((D, D)), 1).ravel(), n)
-                kernel_init = lambda key, shape, dtype, f=kernel_init: (
-                    f(key, shape, dtype) * mask
-                ).astype(dtype)
+
+                def kernel_init(key, shape, dtype, f=kernel_init):
+                    return (f(key, shape, dtype) * mask).astype(dtype)
+
             y = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE)(y)
             m = nn.Dense(
                 n * D * D, dtype=DTYPE, param_dtype=DTYPE, kernel_init=kernel_init

@@ -188,7 +188,10 @@ def test_symm_wrapper_turned_on_in_later_stage():
     leaves0 = flatten_with_paths(p0)
     leaves1 = flatten_with_paths(p1)
     assert len(leaves0) == len(leaves1)
-    strip = lambda p: tuple(k for k in p if k != "Z2Wrap")
+
+    def strip(p):
+        return tuple(k for k in p if k != "Z2Wrap")
+
     d1 = {strip(p): x for p, x in leaves1}
     assert all(jnp.array_equal(x, d1[p]) for p, x in leaves0)
 
