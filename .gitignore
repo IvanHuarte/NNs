@@ -9,9 +9,6 @@ venv/
 .venv/
 env/
 
-#Ignorar archivos de uv
-uv.lock
-
 # Ignorar archivos de configuración de VS Code
 .vscode/
 

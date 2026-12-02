@@ -2,8 +2,10 @@
 
 ## 10.1 Entorno
 
-* Python 3.12 en `.venv` (gestionado con `uv`; `uv sync` lo recrea a partir de
-  `pyproject.toml`/`uv.lock`). El grupo `dev` añade ruff y pre-commit.
+* Python 3.12 en `.venv`, gestionado con `uv`. `uv.lock` está versionado y fija todas las
+  versiones: se instala con `uv sync --locked`, igual en local y en los clusters (entre
+  rondas: un cambio de versiones puede mover los números). Tras cambiar `pyproject.toml`,
+  `uv lock` y el lock va en el mismo commit. El grupo `dev` añade ruff y pre-commit.
   `requirements.txt` está desactualizado.
 * Versiones: jax/jaxlib 0.11.0 (CUDA 13), netket 3.22.3, flax 0.12.8, optax 0.2.8,
   orbax-checkpoint 0.11.39, numpy 2.3.5, scipy 1.17.0.
