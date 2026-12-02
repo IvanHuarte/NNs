@@ -196,6 +196,26 @@ class _Tracker:
         return self.score(rec) < self.score(b) - margin
 
 
+def check_modes(mode):
+    """
+    The keeper modes of `mode` (a name or a list), without repetitions; raises
+    ValueError if there is none, one is unknown or "pareto" comes first (the
+    first mode is the primary one, and "pareto" keeps a set of states).
+    """
+    modes = list(dict.fromkeys([mode] if isinstance(mode, str) else list(mode)))
+    if not modes:
+        raise ValueError("keeper: at least one mode is needed")
+    unknown = [m for m in modes if m not in MODES]
+    if unknown:
+        raise ValueError(f"keeper mode {unknown[0]!r}, expected some of {MODES}")
+    if modes[0] == "pareto":
+        raise ValueError(
+            "keeper: 'pareto' keeps a set of states and cannot be the primary "
+            "mode (the first of the list); put another mode first"
+        )
+    return modes
+
+
 def dominates(a, b):
     """a dominates b in (energy, vscore): no worse in both and better in one."""
     return (
@@ -349,16 +369,8 @@ class BestIterKeeper:
         self.e_low = (
             np.inf
         )  # lowest valid energy of the current stage within the bounds
-        modes = [mode] if isinstance(mode, str) else list(mode)
-        if not modes:
-            raise ValueError("keeper: at least one mode is needed")
-        self.modes = list(dict.fromkeys(modes))
+        self.modes = check_modes(mode)
         self.primary = self.modes[0]
-        if self.primary == "pareto":
-            raise ValueError(
-                "keeper: 'pareto' keeps a set of states and cannot be the primary "
-                "mode (the first of the list); put another mode first"
-            )
         self.trackers = {m: _Tracker(m, setup) for m in self.modes if m != "pareto"}
         self.pareto = (
             _ParetoFront(pareto_size, setup["c"]) if "pareto" in self.modes else None

@@ -9,6 +9,8 @@ Toda simulación se controla con cuatro ficheros JSON, que se pasan **en este or
 | 3 | `config2_Hydra.json` | Red neuronal: plantilla de cada stage, carga de pesos |
 | 4 | `config3_Hydra_NN.json` | Hiperparámetros de los módulos (*storage*) y envoltorios de simetría |
 
+`validate_configs.py` comprueba los cuatro antes de lanzar (§9.2).
+
 ```bash
 ./VMC_simulation.py -c config0.json -c config1_CM.json -c config2_Hydra.json -c config3_Hydra_NN.json
 ```

@@ -30,6 +30,22 @@ pile $P -R <carpeta>          # en los clusters: usa <carpeta>/config_files/
 | `-R dir` | (versión de los clusters) usar `dir/config_files/` |
 | `-d JID` | Dependencia **`afterany`**: arranca aunque el trabajo origen falle |
 
+**Antes de lanzar**, compruebe los cuatro JSON en CPU (unos segundos por tamaño):
+
+```bash
+.venv/bin/python validate_configs.py -c config0.json -c config1_CM.json \
+    -c config2_Hydra.json -c config3_Hydra_NN.json --devices 2 [--skip-paths]
+```
+
+Revisa sólo las entradas seleccionadas (`selection`) y da todos los problemas a la vez:
+claves y selecciones que faltan, `network_dtype` float32 sin `matmul_precision: "highest"`,
+`chunk_vstate` que no divide las muestras por GPU, modos del keeper, fuentes de `load_from`
+(`--skip-paths` si son rutas de otra máquina) y claves desconocidas en `callback` (avisos).
+Después monta en seco cada tamaño como `VMC_simulation.py`: red, parámetros, callbacks,
+schedule, optimizador y driver de cada periodo, cada cambio de stage (con el trasplante) y el
+arranque en caliente; sin muestrear, entrenar ni diagonalizar. Sale con código 1 si hay
+errores.
+
 Cada trabajo crea `pile/<JobId>/` con sus cuatro configs y `logs/{out,error}_<JobId>.log`
 (la primera línea de `out` es el comando exacto). **No escriba nada a mano en `pile/`.**
 
