@@ -97,9 +97,7 @@ class ARViT(nk.models.AbstractARNN):
             name="phase_dense",
             kernel_init=nn.initializers.normal(0.05),  # NO zeros
             param_dtype=self.param_dtype,
-        )(
-            x
-        )  # real
+        )(x)  # real
 
         return jax.lax.complex(0.5 * log_probs, phase)
 

@@ -40,7 +40,6 @@ def get_irrep_value(tree, criterion):
     irrep_names = criterion.split("_")
     irrep_value = []
     for symmetry in irrep_names:
-
         if symmetry == "Tx":
             irrep = find_value(tree["NN"], "irrep")
             irrep_value.append(irrep[0])
@@ -52,7 +51,9 @@ def get_irrep_value(tree, criterion):
         elif symmetry == "Z2":
             try:
                 irrep = 0 if find_value(tree["NN"], "trivial_Z2") else 1
-            except KeyError:  # no Z2 wrapper: even sector (as Hydra.label_utils.z2_sector)
+            except (
+                KeyError
+            ):  # no Z2 wrapper: even sector (as Hydra.label_utils.z2_sector)
                 irrep = 0
             irrep_value.append(irrep)
 
@@ -86,7 +87,6 @@ def find_value(tree, criterion):
     def search(node):
 
         if isinstance(node, dict):
-
             # Intentamos encontrar la ruta completa desde este nodo
             current = node
 
@@ -105,7 +105,6 @@ def find_value(tree, criterion):
                     return result
 
         elif isinstance(node, list):
-
             for value in node:
                 result = search(value)
 
@@ -150,7 +149,6 @@ def group_by(paths, criterion):
     criteria = criterion.split("-")
 
     for path in paths:
-
         if len(criteria) == 1:
             key = get_value(path, criteria[0])
         else:
@@ -202,7 +200,6 @@ def classify(paths, mode):
 
 def print_tree(tree, prefix="", values=True):
     for key, val in tree.items():
-
         if isinstance(val, dict):
             print(prefix + str(key))
             print_tree(val, prefix + "   ", values=values)
@@ -269,7 +266,6 @@ def flat_artifacts(tree, paths=[]):
     paths = []
 
     for k, v in tree.items():
-
         if isinstance(v, dict):
             paths.extend(flat_artifacts(v, paths))
         elif isinstance(v, (list, tuple)):

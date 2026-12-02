@@ -9,7 +9,6 @@ from Hydra.utils import Translations2D
 
 
 class TraslationExplicit(nn.Module):
-
     TWrap: nn.Module
     lattice_size: Tuple[int, int]
 
@@ -53,7 +52,6 @@ class TraslationExplicit(nn.Module):
 
 
 class TraslationAnchor(nn.Module):
-
     TWrap: nn.Module
     lattice_size: Tuple[int, int]
 
@@ -81,7 +79,6 @@ class TraslationAnchor(nn.Module):
 
 
 class Traslation(nn.Module):
-
     TWrap: nn.Module
     lattice_size: Tuple[int, int]
 

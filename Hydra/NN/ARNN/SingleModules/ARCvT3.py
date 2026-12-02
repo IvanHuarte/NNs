@@ -51,8 +51,13 @@ class MaskedDepthPointwiseConv(nn.Module):
         x = RankDepthwiseConv(kernel_size=tuple(self.kernel), name="Conv_0")(x, mask)
         x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_0")(x)
         return nn.Conv(
-            self.channels, (1, 1), padding="VALID", use_bias=False,
-            dtype=DTYPE, param_dtype=DTYPE, name="Conv_1",
+            self.channels,
+            (1, 1),
+            padding="VALID",
+            use_bias=False,
+            dtype=DTYPE,
+            param_dtype=DTYPE,
+            name="Conv_1",
         )(x)
 
 
@@ -71,11 +76,15 @@ class MaskedConvProjectionBlock(nn.Module):
         if self.norm not in NORMS:
             raise ValueError(f"CvT3 norm={self.norm!r}, expected one of {NORMS}")
         if self.ffn_out not in FFN_OUTS:
-            raise ValueError(f"CvT3 ffn_out={self.ffn_out!r}, expected one of {FFN_OUTS}")
+            raise ValueError(
+                f"CvT3 ffn_out={self.ffn_out!r}, expected one of {FFN_OUTS}"
+            )
         act = ACTIVATIONS[self.ffn_act]
         x_res = x
         if self.norm == "pre":
-            x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_pre_attn")(x)
+            x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_pre_attn")(
+                x
+            )
         B, H, W, _ = x.shape
         C, nh = self.channels, self.n_heads
         if C % nh:
@@ -95,19 +104,27 @@ class MaskedConvProjectionBlock(nn.Module):
 
         if self.norm == "pre":
             x = x_res + att
-            x_in = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_pre_ffn")(x)
+            x_in = nn.LayerNorm(
+                dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_pre_ffn"
+            )(x)
         else:
             x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE)(x + att)
             x_in = x
         f = x_in.reshape(B, H * W, C)
         if self.ffn_out == "act_ln":
-            f = MultiLayerPerceptron(layer_widths=(C * self.ffn_factor, C), activation_function=act)(f)
+            f = MultiLayerPerceptron(
+                layer_widths=(C * self.ffn_factor, C), activation_function=act
+            )(f)
         else:
-            f = MultiLayerPerceptron(layer_widths=(C * self.ffn_factor,), activation_function=act)(f)
+            f = MultiLayerPerceptron(
+                layer_widths=(C * self.ffn_factor,), activation_function=act
+            )(f)
             f = nn.Dense(C, dtype=DTYPE, param_dtype=DTYPE, name="ffn_out")(f)
         x = x + f.reshape(B, H, W, C)
         if self.norm == "post":
-            x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_post_ffn")(x)
+            x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_post_ffn")(
+                x
+            )
         return x
 
 
@@ -130,15 +147,20 @@ class ARCvT3(ARModule):
 
     def features(self, x, causal, g):
         if any(tuple(s) != (1, 1) for s in self.strides[1:]):
-            raise ValueError("ARCvT3: only the first stage may have stride (the AR unit)")
+            raise ValueError(
+                "ARCvT3: only the first stage may have stride (the AR unit)"
+            )
         B = x.shape[0]
         H, W = self.lattice_size
         Hu, Wu = g.grid
         urank = g.rank.reshape(Hu, Wu)
         site_rank = g.site_rank().reshape(H, W)
         block_kw = dict(
-            ffn_act=self.ffn_act, ffn_factor=self.ffn_factor, ffn_out=self.ffn_out,
-            norm=self.norm, attn_out_proj=self.attn_out_proj,
+            ffn_act=self.ffn_act,
+            ffn_factor=self.ffn_factor,
+            ffn_out=self.ffn_out,
+            norm=self.norm,
+            attn_out_proj=self.attn_out_proj,
         )
         conv_mask = conv_rank_mask(urank, urank, (3, 3)) if causal else None
         attn_mask = rank_mask(g.rank, g.rank, strict=False) if causal else None
@@ -148,33 +170,57 @@ class ARCvT3(ARModule):
             k = tuple(self.kernel[i])
             s = tuple(self.strides[i])
             if causal:
-                emb_mask = (conv_rank_mask(site_rank, urank, k, s, strict=True) if i == 0
-                            else conv_rank_mask(urank, urank, k, s))
+                emb_mask = (
+                    conv_rank_mask(site_rank, urank, k, s, strict=True)
+                    if i == 0
+                    else conv_rank_mask(urank, urank, k, s)
+                )
             else:
                 emb_mask = None
-            h = RankConv(self.channels[i], k, s, name=f"StageBlock_{i}_Conv_0")(h, emb_mask)
+            h = RankConv(self.channels[i], k, s, name=f"StageBlock_{i}_Conv_0")(
+                h, emb_mask
+            )
             if i == 0 and self.global_embed:
                 # strided local windows leave blind spots under the strict mask (stage-0 kernel 3, stride 2: the
                 # corner spin of every token lies only in its own token's window; kernel 5 fixes raster but not
                 # every order): add a causal mix of the full earlier tokens, as ARViT2D's "mix" embedding
                 # (circulant in the unmasked pass, so the full pass stays equivariant)
                 tok = x.reshape(B, -1)[:, g.sites]  # (B, U, m)
-                e = nn.Dense(self.channels[0], dtype=DTYPE, param_dtype=DTYPE, name="global_embed_Dense")(tok)
+                e = nn.Dense(
+                    self.channels[0],
+                    dtype=DTYPE,
+                    param_dtype=DTYPE,
+                    name="global_embed_Dense",
+                )(tok)
                 strict = rank_mask(g.rank, g.rank, strict=True) if causal else None
-                h = h + MaskedAffinity(g.grid, name="global_embed")(e, strict).reshape(h.shape)
+                h = h + MaskedAffinity(g.grid, name="global_embed")(e, strict).reshape(
+                    h.shape
+                )
             if i == 0 and causal:
                 # the first unit sees no spin under the strict mask: without a learned start its features are
                 # the zero-init biases, and every LayerNorm of that zero-variance vector multiplies the gradient
                 # by 1/sqrt(eps) (|J| ~ 1e40 after the stack, VMC stuck at the uniform state)
-                start = self.param("start", nn.initializers.normal(self.start_init), (self.channels[0],), DTYPE)
+                start = self.param(
+                    "start",
+                    nn.initializers.normal(self.start_init),
+                    (self.channels[0],),
+                    DTYPE,
+                )
                 first = jnp.asarray((urank == 0)[None, :, :, None], DTYPE)
                 h = h + first * start
             for j in range(self.n_CP_blocks[i]):
                 if self.norm == "mixed":
-                    h = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name=f"StageBlock_{i}_LN_{j}")(h)
+                    h = nn.LayerNorm(
+                        dtype=DTYPE, param_dtype=DTYPE, name=f"StageBlock_{i}_LN_{j}"
+                    )(h)
                 h = MaskedConvProjectionBlock(
-                    channels=self.channels[i], n_heads=self.attn_heads[i], kernel=(3, 3),
-                    name=f"StageBlock_{i}_CP_{j}", **block_kw,
+                    channels=self.channels[i],
+                    n_heads=self.attn_heads[i],
+                    kernel=(3, 3),
+                    name=f"StageBlock_{i}_CP_{j}",
+                    **block_kw,
                 )(h, conv_mask, attn_mask)
-            h = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name=f"StageBlock_{i}_LN_out")(h)
+            h = nn.LayerNorm(
+                dtype=DTYPE, param_dtype=DTYPE, name=f"StageBlock_{i}_LN_out"
+            )(h)
         return h.reshape(B, Hu * Wu, -1)

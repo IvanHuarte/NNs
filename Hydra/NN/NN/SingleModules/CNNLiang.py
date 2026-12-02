@@ -25,7 +25,10 @@ class CNNLiangBlock(nn.Module):
 
         mask = get_mask(self.mask) if self.mask is not None else None
         if mask is not None:  # flax wants the full kernel shape (kh, kw, C_in, C_out)
-            mask = jnp.broadcast_to(jnp.asarray(mask)[:, :, None, None], (*self.kernel, x.shape[-1], self.M1_channels))
+            mask = jnp.broadcast_to(
+                jnp.asarray(mask)[:, :, None, None],
+                (*self.kernel, x.shape[-1], self.M1_channels),
+            )
 
         # print(f"Intro CNNLiangWorkerBlock")
         # print(f"xini: {x.shape}")
@@ -96,7 +99,6 @@ class CNNLiang(nn.Module):
         n_blocks = len(self.M1_channels)
         # Entering convolutional blocks
         for i in range(n_blocks):
-
             x = CNNLiangBlock(
                 M1_channels=self.M1_channels[i],
                 M2_channels=self.M2_channels[i],

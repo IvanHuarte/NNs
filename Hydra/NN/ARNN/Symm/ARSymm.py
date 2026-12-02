@@ -80,7 +80,9 @@ def c4v_group(L):
     """The 8 point-group images about the array center, as in NN.Symm.C4v (r^k s^m)."""
     idx = np.arange(L * L).reshape(L, L)
     s = idx.T
-    return np.stack([np.rot90(y, k).reshape(-1) for y in (idx, s) for k in range(4)]).astype(np.int32)
+    return np.stack(
+        [np.rot90(y, k).reshape(-1) for y in (idx, s) for k in range(4)]
+    ).astype(np.int32)
 
 
 class _ARGroupMixture(nn.Module):
@@ -104,13 +106,23 @@ class _ARGroupMixture(nn.Module):
     def __call__(self, x):
         child = self.wrapped()
         if self.phase_mode not in PHASE_MODES:
-            raise ValueError(f"phase_mode={self.phase_mode!r}, expected one of {PHASE_MODES}")
+            raise ValueError(
+                f"phase_mode={self.phase_mode!r}, expected one of {PHASE_MODES}"
+            )
         if self.phase_mode == "inherit":
-            phase = jnp.atleast_1d(child(jnp.atleast_2d(x).reshape(-1, self._n(x)))).imag
-            return 0.5 * self.log_abs2(x).astype(jnp.complex128) + 1j * phase.astype(jnp.complex128)
+            phase = jnp.atleast_1d(
+                child(jnp.atleast_2d(x).reshape(-1, self._n(x)))
+            ).imag
+            return 0.5 * self.log_abs2(x).astype(jnp.complex128) + 1j * phase.astype(
+                jnp.complex128
+            )
         xg, chars = self._images(x)
         B, G, N = xg.shape
-        lp = jnp.atleast_1d(child(xg.reshape(B * G, N))).reshape(B, G).astype(jnp.complex128)
+        lp = (
+            jnp.atleast_1d(child(xg.reshape(B * G, N)))
+            .reshape(B, G)
+            .astype(jnp.complex128)
+        )
         re = lp.real
         shift = jax.lax.stop_gradient(re.max(axis=1, keepdims=True))
         if self.phase_mode == "amplitude":
@@ -208,14 +220,23 @@ class ARZ2(_ARGroupMixture):
 
     def group(self, N):
         perms = np.tile(np.arange(N, dtype=np.int32), (2, 1))
-        return perms, np.array([1.0, -1.0]), np.array([1.0, 1.0 if self.trivial_Z2 else -1.0])
+        return (
+            perms,
+            np.array([1.0, -1.0]),
+            np.array([1.0, 1.0 if self.trivial_Z2 else -1.0]),
+        )
 
 
 # subgroups of C4v as indices into c4v_group (r^k s^m, index k + 4 m; s = transpose): the mixture over a subgroup is
 # still sampled exactly and costs |H| images. On 4x4 the transpose alone ("Cs") gives most of the C4v gain of a
 # raster-ordered AR modulus (symm_sampling/report.md)
-C4V_SUBGROUPS = {"C4v": (0, 1, 2, 3, 4, 5, 6, 7), "C4": (0, 1, 2, 3), "C2": (0, 2), "Cs": (0, 4),
-                 "D2d": (0, 2, 4, 6)}
+C4V_SUBGROUPS = {
+    "C4v": (0, 1, 2, 3, 4, 5, 6, 7),
+    "C4": (0, 1, 2, 3),
+    "C2": (0, 2),
+    "Cs": (0, 4),
+    "D2d": (0, 2, 4, 6),
+}
 
 
 class ARC4v(_ARGroupMixture):
@@ -236,7 +257,9 @@ class ARC4v(_ARGroupMixture):
         if H != W:
             raise ValueError(f"ARC4v needs a square lattice, got {self.lattice_size}")
         if self.subgroup not in C4V_SUBGROUPS:
-            raise ValueError(f"ARC4v subgroup {self.subgroup!r}, expected one of {sorted(C4V_SUBGROUPS)}")
+            raise ValueError(
+                f"ARC4v subgroup {self.subgroup!r}, expected one of {sorted(C4V_SUBGROUPS)}"
+            )
         sel = np.array(C4V_SUBGROUPS[self.subgroup])
         a, b = C4V_IRREPS[self.irrep]
         chars = np.array([a**k * b**m for m in range(2) for k in range(4)], dtype=float)

@@ -34,7 +34,9 @@ def naive_log_psi(params, x, D, n):
     """log sum_j sum_c Tr prod_n A^j along the row-major path shifted by c, no rescaling."""
     p = params["params"]
     mu = x.mean(-1, keepdims=True)
-    y = (x - mu) / np.sqrt(((x - mu) ** 2).mean(-1, keepdims=True) + 1e-6)  # flax LayerNorm
+    y = (x - mu) / np.sqrt(
+        ((x - mu) ** 2).mean(-1, keepdims=True) + 1e-6
+    )  # flax LayerNorm
     y = y * p["LayerNorm_0"]["scale"] + p["LayerNorm_0"]["bias"]
     k, b = p["CDense_0"]["ckernel"], p["CDense_0"]["cbias"]
     m = y @ (k[..., 0] + 1j * k[..., 1]) + (b[:, 0] + 1j * b[:, 1])
@@ -55,12 +57,16 @@ def naive_log_psi(params, x, D, n):
 def same_log(a, b, tol=1e-9):
     """Equal complex logs: modulus and phase (mod 2 pi)."""
     a, b = np.asarray(a).ravel(), np.asarray(b).ravel()
-    return np.allclose(a.real, b.real, atol=tol) and np.allclose(np.exp(1j * (a.imag - b.imag)), 1, atol=tol)
+    return np.allclose(a.real, b.real, atol=tol) and np.allclose(
+        np.exp(1j * (a.imag - b.imag)), 1, atol=tol
+    )
 
 
 def test_matches_naive_contraction():
     x = features()
-    head = MPSHead(bond_dim=3, n_mps=2, init_scale=1.0)  # A far from 1: the order matters
+    head = MPSHead(
+        bond_dim=3, n_mps=2, init_scale=1.0
+    )  # A far from 1: the order matters
     p = head.init(jax.random.key(0), x)
     out = head.apply(p, x)
     assert out.shape == (x.shape[0], 1)
@@ -78,6 +84,7 @@ def test_invariant_under_grid_translations(shift):
 def test_runs_under_shard_map():
     """netket evaluates the model inside shard_map: a constant scan carry is rejected there."""
     from jax.sharding import Mesh, PartitionSpec as P
+
     x = features()
     head = MPSHead(bond_dim=3, init_scale=1.0)
     p = head.init(jax.random.key(0), x)
@@ -107,14 +114,20 @@ def spins(n=5):
 def test_tokens_plus_coset_give_full_lattice_momentum(irrep):
     """Stride/token 2x2: the head sees a 4x4 grid, the coset adds the intra-token shifts."""
     vit = ViT2D(token_size=(2, 2), embedding_d=8, n_heads=2, n_blocks=1, n_ffn_layers=1)
-    m = Sequivariant(SeqV=(vit, MPSHead(bond_dim=3, init_scale=0.3)), irrep=irrep,
-                     coset=(2, 2), phase_mode="log")
+    m = Sequivariant(
+        SeqV=(vit, MPSHead(bond_dim=3, init_scale=0.3)),
+        irrep=irrep,
+        coset=(2, 2),
+        phase_mode="log",
+    )
     x = spins()
     p = m.init(jax.random.key(0), x)
     for axis, k in ((1, irrep[0]), (2, irrep[1])):
         d = np.asarray(m.apply(p, jnp.roll(x, 1, axis=axis)) - m.apply(p, x))
         assert np.abs(d.real).max() < 1e-9
-        np.testing.assert_allclose(np.exp(1j * d.imag), np.exp(2j * np.pi * k / L), atol=1e-9)
+        np.testing.assert_allclose(
+            np.exp(1j * d.imag), np.exp(2j * np.pi * k / L), atol=1e-9
+        )
 
 
 def test_float32_close_to_float64():
@@ -124,7 +137,9 @@ def test_float32_close_to_float64():
     ref = head.apply(p, x)
     precision.set_network_dtype("float32")
     try:
-        low = head.apply(jax.tree.map(lambda a: a.astype(jnp.float32), p), x.astype(jnp.float32))
+        low = head.apply(
+            jax.tree.map(lambda a: a.astype(jnp.float32), p), x.astype(jnp.float32)
+        )
     finally:
         precision.set_network_dtype("float64")
     assert low.dtype == jnp.complex64
@@ -134,8 +149,14 @@ def test_float32_close_to_float64():
 def test_transversal_branch_keeps_a_trained_outputhead():
     """Warm start: OutputHead weights -> Trans_0, MPSHead at small init_scale changes log psi little."""
     storage = {
-        "ViT2D": {"token_size": [2, 2], "embedding_d": 8, "n_heads": 2, "n_blocks": 1,
-                  "n_ffn_layers": 1, "final_architecture": None},
+        "ViT2D": {
+            "token_size": [2, 2],
+            "embedding_d": 8,
+            "n_heads": 2,
+            "n_blocks": 1,
+            "n_ffn_layers": 1,
+            "final_architecture": None,
+        },
         "OutputHead": {"d_model": 8, "only_phase": False},
         "MPSHead": {"bond_dim": 4, "n_mps": 2, "init_scale": 1e-3},
     }
@@ -144,24 +165,41 @@ def test_transversal_branch_keeps_a_trained_outputhead():
         "print_arch": False,
         "load_model": {"parameters": False, "sampler": False},
         "storage": storage,
-        "symm_wrapper": {"Z2": {"on": False, "trivial_Z2": True, "symm_modulus": False}},
+        "symm_wrapper": {
+            "Z2": {"on": False, "trivial_Z2": True, "symm_modulus": False}
+        },
         "selection": "T",
         "T": {
-            "stage0": {"template": {"Sequivariant": {"ViT2D": {}, "OutputHead": {}, **seqv}},
-                       "save_params": True},
-            "stage1": {"template": {"Sequivariant": {
-                           "ViT2D": {}, "Transversal": {"OutputHead": {}, "MPSHead": {}}, **seqv}},
-                       "load": [["stage0", "0", "0"], ["stage0", "1", "10"]]},
+            "stage0": {
+                "template": {"Sequivariant": {"ViT2D": {}, "OutputHead": {}, **seqv}},
+                "save_params": True,
+            },
+            "stage1": {
+                "template": {
+                    "Sequivariant": {
+                        "ViT2D": {},
+                        "Transversal": {"OutputHead": {}, "MPSHead": {}},
+                        **seqv,
+                    }
+                },
+                "load": [["stage0", "0", "0"], ["stage0", "1", "10"]],
+            },
         },
     }
-    hydra = Hydra(copy.deepcopy(config), lattice_size=(L, L), hilbert=nk.hilbert.Spin(0.5, L * L))
+    hydra = Hydra(
+        copy.deepcopy(config), lattice_size=(L, L), hilbert=nk.hilbert.Spin(0.5, L * L)
+    )
     p0 = hydra.model.init(jax.random.key(0), jnp.ones((1, L * L)))["params"]
     x = spins(16).reshape(16, L * L)
     l0 = hydra.model.apply({"params": p0}, x)
 
     hydra.arch_evol(p0)
-    p1 = hydra.weight_transplantation(hydra.model.init(jax.random.key(7), jnp.ones((1, L * L)))["params"])
-    assert "Trans_1" in p1["NN"]["SeqV_1"] and "CDense_0" in p1["NN"]["SeqV_1"]["Trans_1"]
+    p1 = hydra.weight_transplantation(
+        hydra.model.init(jax.random.key(7), jnp.ones((1, L * L)))["params"]
+    )
+    assert (
+        "Trans_1" in p1["NN"]["SeqV_1"] and "CDense_0" in p1["NN"]["SeqV_1"]["Trans_1"]
+    )
     d = np.asarray(hydra.model.apply({"params": p1}, x) - l0)
     assert np.std(d.real) < 1e-2 and np.std(d.imag) < 1e-2
 
@@ -171,26 +209,51 @@ def test_full_stack_of_the_10x10_job_is_symmetric():
     as cluster6's e72b8c4vmps8 job (L=8 here): log psi invariant under lattice translations, the 8 point-group
     elements and the spin flip, although the MPS path itself is not point-group symmetric."""
     from Hydra.NN.NN.Symm.C4v import c4v_images
+
     storage = {
-        "ViT2D": {"token_size": [2, 2], "embedding_d": 8, "n_heads": 2, "n_blocks": 1,
-                  "n_ffn_layers": 1, "final_architecture": None},
+        "ViT2D": {
+            "token_size": [2, 2],
+            "embedding_d": 8,
+            "n_heads": 2,
+            "n_blocks": 1,
+            "n_ffn_layers": 1,
+            "final_architecture": None,
+        },
         "OutputHead": {"d_model": 8, "only_phase": False},
-        "MPSHead": {"bond_dim": 3, "n_mps": 2, "init_scale": 0.5},  # far from 1: a non-trivial MPS
+        "MPSHead": {
+            "bond_dim": 3,
+            "n_mps": 2,
+            "init_scale": 0.5,
+        },  # far from 1: a non-trivial MPS
     }
     config = {
         "print_arch": False,
         "load_model": {"parameters": False, "sampler": False},
         "storage": storage,
-        "symm_wrapper": {"C4v": {"on": True, "irrep": "A1"},
-                         "Z2": {"on": True, "trivial_Z2": True, "symm_modulus": False}},
+        "symm_wrapper": {
+            "C4v": {"on": True, "irrep": "A1"},
+            "Z2": {"on": True, "trivial_Z2": True, "symm_modulus": False},
+        },
         "selection": "T",
-        "T": {"stage0": {"template": {"Sequivariant": {
-            "ViT2D": {}, "Transversal": {"OutputHead": {}, "MPSHead": {}},
-            "irrep": [0, 0], "phase_mode": "angle", "coset": [2, 2]}}}},
+        "T": {
+            "stage0": {
+                "template": {
+                    "Sequivariant": {
+                        "ViT2D": {},
+                        "Transversal": {"OutputHead": {}, "MPSHead": {}},
+                        "irrep": [0, 0],
+                        "phase_mode": "angle",
+                        "coset": [2, 2],
+                    }
+                }
+            }
+        },
     }
-    hydra = Hydra(copy.deepcopy(config), lattice_size=(L, L), hilbert=nk.hilbert.Spin(0.5, L * L))
+    hydra = Hydra(
+        copy.deepcopy(config), lattice_size=(L, L), hilbert=nk.hilbert.Spin(0.5, L * L)
+    )
     p = hydra.model.init(jax.random.key(3), jnp.ones((1, L * L)))
-    x = spins(4)                                   # (4, L, L, 1)
+    x = spins(4)  # (4, L, L, 1)
     f = lambda y: hydra.model.apply(p, y.reshape(y.shape[0], L * L))
     ref = f(x)
     images = [jnp.roll(x, 1, axis=1), jnp.roll(x, 3, axis=2), -x] + list(c4v_images(x))

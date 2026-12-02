@@ -96,7 +96,6 @@ else:
 # Plot
 # If ED exists
 if ED_file is not None:
-
     markersize = {"[]"}
 
     _, ax = plt.subplots(4, 1, figsize=[15, 10])
@@ -188,7 +187,6 @@ if ED_file is not None:
     plt.savefig(write_folder + filename + ".png", dpi=600, bbox_inches="tight")
 
 else:
-
     _, ax = plt.subplots(3, 1, figsize=[13, 9])
 
     ax[0].set_title(r"$Modulus\;and\;Phase\qquad %s$" % (title), fontsize=10)

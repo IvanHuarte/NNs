@@ -54,12 +54,18 @@ def energy_metrics(driver, log_data, ctx):
         "vscore": ctx["N"] * var / e**2 if e else math.nan,
         "imag_sigmas": abs(float(np.imag(E))) / err if err > 0 else 0.0,
     }
-    prev = ctx["history"][-1]["energy"] if ctx["history"] and "energy" in ctx["history"][-1] else None
+    prev = (
+        ctx["history"][-1]["energy"]
+        if ctx["history"] and "energy" in ctx["history"][-1]
+        else None
+    )
     if prev is not None:
         dE = e - prev["E"]
         out["dE"] = dE
         out["dE_sigmas"] = dE / math.hypot(err, prev["E_err"]) if err > 0 else 0.0
-        out["vscore_ratio"] = out["vscore"] / prev["vscore"] if prev["vscore"] > 0 else math.nan
+        out["vscore_ratio"] = (
+            out["vscore"] / prev["vscore"] if prev["vscore"] > 0 else math.nan
+        )
     if ctx.get("E_ref") is not None:
         out["error_ref"] = abs(e - ctx["E_ref"]) / abs(ctx["E_ref"])
     return out
@@ -79,7 +85,9 @@ def sampling_metrics(driver, log_data, ctx):
         "ess_eff": 1.0 / (1.0 + 2.0 * tau) if np.isfinite(tau) else math.nan,
         "unique_frac": len(np.unique(samples, axis=0)) / ns,
         # repeated samples are expected when the sector is small
-        "n_states": int(vstate.hilbert.n_states) if vstate.hilbert.is_indexable else None,
+        "n_states": int(vstate.hilbert.n_states)
+        if vstate.hilbert.is_indexable
+        else None,
     }
     acc = getattr(vstate.sampler_state, "acceptance", None)
     out["acceptance"] = _f(acc) if acc is not None else math.nan
@@ -175,7 +183,9 @@ def gradient_metrics(driver, log_data, ctx):
         "dead": total["dead"],
         "ntk_max": float(eig[0]),
         "ntk_eff_rank": int(np.sum(eig > (ds or 0.0))) if ds is not None else math.nan,
-        "ntk_rank_frac": float(np.mean(eig > (ds or 0.0))) if ds is not None else math.nan,
+        "ntk_rank_frac": float(np.mean(eig > (ds or 0.0)))
+        if ds is not None
+        else math.nan,
         "ntk_cond": float(eig[0] / ds) if ds else math.nan,
         "diag_shift": ds,
         "modules": modules,

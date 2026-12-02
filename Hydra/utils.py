@@ -17,7 +17,6 @@ REAL_DTYPE = jnp.asarray(1.0).dtype
 
 def print_tree(tree, prefix="", values=True):
     for key, val in tree.items():
-
         if isinstance(val, dict):
             print(prefix + str(key))
             print_tree(val, prefix + "   ", values=values)
@@ -37,6 +36,7 @@ def compare_params(old_params, new_params, atol=1e-13):
     print("Ha cambiado: (True) //  No ha cambiado: (False) \n\n")
     print_tree(diffs, values=True)
     print("\n")
+
 
 ####################################################################################
 #                                                                                  #
@@ -208,7 +208,9 @@ def _angle_jvp(primals, tangents):
 
 
 def save_config_files(uuid_folder, configuration_dicts, configuration_names, size):
-    configuration_basenames = [Path(file_path).name for file_path in configuration_names]
+    configuration_basenames = [
+        Path(file_path).name for file_path in configuration_names
+    ]
     sizes = [size]
     write_folder = uuid_folder + "config_files/"
 
@@ -221,6 +223,4 @@ def save_config_files(uuid_folder, configuration_dicts, configuration_names, siz
             config_tmp["sizes"] = sizes
 
         with open(write_folder + config_name, "w") as f:
-                json.dump(config_tmp, f, separators=(",", ":"), sort_keys=False, indent=4)
-        
-    
+            json.dump(config_tmp, f, separators=(",", ":"), sort_keys=False, indent=4)

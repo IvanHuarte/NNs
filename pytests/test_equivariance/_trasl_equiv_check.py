@@ -40,7 +40,7 @@ def traslation_equivariant(x0, params, model, atol=1e-7, v=0):
 
         if v > 0:
             print(f"Traslation {shift}:")
-            print(f"|T_i(f(x)) - f(T_i(x))|² = {jnp.sum((y0_roll-y_roll)**2)}\n\n")
+            print(f"|T_i(f(x)) - f(T_i(x))|² = {jnp.sum((y0_roll - y_roll) ** 2)}\n\n")
             # print(f"y0_shift:\n {y0_shift.reshape(1, -1, 4, 4)}\n")
             # print(f"y_roll:\n {y_roll.reshape(1, -1, 4, 4)}\n")
 

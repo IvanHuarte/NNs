@@ -48,7 +48,9 @@ def momentum_phases(m, params, x, shift, axis):
 
 
 def same_phase(a, b):
-    return np.allclose(np.exp(2j * np.pi * a / L), np.exp(2j * np.pi * b / L), atol=1e-8)
+    return np.allclose(
+        np.exp(2j * np.pi * a / L), np.exp(2j * np.pi * b / L), atol=1e-8
+    )
 
 
 @pytest.mark.parametrize("irrep", [(0, 0), (4, 4), (3, 1), (2, 0)])
@@ -74,7 +76,9 @@ def test_log_mode_same_phase_and_params_as_angle():
     x = configs()
     ma, ml = model((1, 1), (1, 2)), model((1, 1), (1, 2), phase_mode="log")
     p = ma.init(jax.random.key(0), x)
-    assert jax.tree.map(jnp.shape, p) == jax.tree.map(jnp.shape, ml.init(jax.random.key(0), x))
+    assert jax.tree.map(jnp.shape, p) == jax.tree.map(
+        jnp.shape, ml.init(jax.random.key(0), x)
+    )
     la, ll = ma.apply(p, x), ml.apply(p, x)
     # psi_log = psi_angle * |z|: same phase, different modulus
     np.testing.assert_allclose(np.exp(1j * (ll.imag - la.imag)), 1.0, atol=1e-8)
@@ -89,7 +93,9 @@ def test_bad_phase_mode():
 
 def test_resolve_load_path(tmp_path):
     f = tmp_path / "a.json"
-    with pytest.raises(FileNotFoundError):  # e.g. a source run that lives on another machine
+    with pytest.raises(
+        FileNotFoundError
+    ):  # e.g. a source run that lives on another machine
         resolve_load_path(str(f))
     f.write_text("{}")
     assert resolve_load_path(str(f)) == str(f)  # existing plain paths untouched

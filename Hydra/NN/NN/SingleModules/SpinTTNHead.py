@@ -159,7 +159,9 @@ def token_vectors(leaves, w1):
     K = leaves.shape[3]
     leaves, ls = rescale(leaves)
     log_c = jnp.sum(ls, axis=(1, 2, 3))
-    u, ls = rescale(node_apply(w1, [t[..., 0, :] for t in jnp.split(leaves, K, axis=3)]))
+    u, ls = rescale(
+        node_apply(w1, [t[..., 0, :] for t in jnp.split(leaves, K, axis=3)])
+    )
     return u, log_c + jnp.sum(ls, axis=(1, 2))
 
 
@@ -183,11 +185,19 @@ def ttn_log_psi(leaves, w1, w2, w3):
     """
     B, H, W, K, _ = leaves.shape
     u, log_c = token_vectors(leaves, w1)  # (B, H, W, d1), (B,)
-    U = jnp.stack([jnp.roll(u, -c, axis=2) for c in range(W)], axis=1)  # U[:, c, i, j] = u[:, i, j + c]
-    r, ls = rescale(node_apply(w2, [t[..., 0, :] for t in jnp.split(U, W, axis=3)]))  # (B, W, H, d2)
+    U = jnp.stack(
+        [jnp.roll(u, -c, axis=2) for c in range(W)], axis=1
+    )  # U[:, c, i, j] = u[:, i, j + c]
+    r, ls = rescale(
+        node_apply(w2, [t[..., 0, :] for t in jnp.split(U, W, axis=3)])
+    )  # (B, W, H, d2)
     log_t = jnp.sum(ls, axis=2)  # (B, W): every row shift uses every row once
-    R = jnp.stack([jnp.roll(r, -s, axis=2) for s in range(H)], axis=2)  # R[:, c, s, i] = r[:, c, i + s]
-    t = node_apply(w3, [q[..., 0, :] for q in jnp.split(R, H, axis=3)])[..., 0]  # (B, W, H)
+    R = jnp.stack(
+        [jnp.roll(r, -s, axis=2) for s in range(H)], axis=2
+    )  # R[:, c, s, i] = r[:, c, i + s]
+    t = node_apply(w3, [q[..., 0, :] for q in jnp.split(R, H, axis=3)])[
+        ..., 0
+    ]  # (B, W, H)
     return log_sum_shifts(log_c, log_t[..., None], t)
 
 
@@ -202,9 +212,17 @@ def spin_leaves(x, token_size, leaf_dim, features, init_scale, real, dtype):
     y = nn.Dense(K * h, dtype=dtype, param_dtype=dtype)(x.astype(dtype))
     y = nn.LayerNorm(dtype=dtype, param_dtype=dtype)(nn.silu(y).reshape(B, H, W, K, h))
     kernel_init = nn.initializers.normal(init_scale / np.sqrt(h))
-    e0 = lambda key, shape, dtype: jnp.zeros(shape, dtype).at[(0,) * len(shape)].set(1)  # leaf bias = e0
+    e0 = lambda key, shape, dtype: (
+        jnp.zeros(shape, dtype).at[(0,) * len(shape)].set(1)
+    )  # leaf bias = e0
     if real:
-        return nn.Dense(leaf_dim, dtype=dtype, param_dtype=dtype, kernel_init=kernel_init, bias_init=e0)(y)
+        return nn.Dense(
+            leaf_dim,
+            dtype=dtype,
+            param_dtype=dtype,
+            kernel_init=kernel_init,
+            bias_init=e0,
+        )(y)
     return CDense(leaf_dim, param_dtype=dtype, kernel_init=kernel_init, bias_init=e0)(y)
 
 
@@ -213,7 +231,9 @@ def node_param(module, name, init, shape, real, dtype):
     p = module.param(name, init, shape if real else (*shape, 2), dtype)
     if real:
         return p.astype(dtype)
-    return (p[..., 0] + 1j * p[..., 1]).astype(jnp.complex64 if dtype == jnp.float32 else jnp.complex128)
+    return (p[..., 0] + 1j * p[..., 1]).astype(
+        jnp.complex64 if dtype == jnp.float32 else jnp.complex128
+    )
 
 
 class SpinTTNHead(nn.Module):
@@ -242,18 +262,25 @@ class SpinTTNHead(nn.Module):
     @nn.compact
     def __call__(self, x):
         if x.ndim != 4:
-            raise ValueError(f"SpinTTNHead needs the feature grid (B, H, W, C), got shape {x.shape}")
+            raise ValueError(
+                f"SpinTTNHead needs the feature grid (B, H, W, C), got shape {x.shape}"
+            )
         B, H, W, _ = x.shape
         sy, sx = self.token_size
         K = sy * sx
         d0, d1, d2 = self.leaf_dim, self.token_dim, self.row_dim
         for name, size in (("token", d1 * d0**K), ("row", d2 * d1**W), ("top", d2**H)):
             if size > MAX_NODE:
-                raise ValueError(f"SpinTTNHead: the {name} node has {size} > {MAX_NODE} entries on a {H}x{W} token "
-                                 f"grid with tokens {sy}x{sx}; lower leaf_dim/token_dim/row_dim")
-        leaves = spin_leaves(x, self.token_size, d0, self.features, self.init_scale, self.real, DTYPE)
-        node = lambda name, out, n_in: node_param(self, name, isometry_init(not self.real), (out, n_in), self.real,
-                                                  DTYPE)
+                raise ValueError(
+                    f"SpinTTNHead: the {name} node has {size} > {MAX_NODE} entries on a {H}x{W} token "
+                    f"grid with tokens {sy}x{sx}; lower leaf_dim/token_dim/row_dim"
+                )
+        leaves = spin_leaves(
+            x, self.token_size, d0, self.features, self.init_scale, self.real, DTYPE
+        )
+        node = lambda name, out, n_in: node_param(
+            self, name, isometry_init(not self.real), (out, n_in), self.real, DTYPE
+        )
         w1 = node("w_token", d1, d0**K)
         w2 = node("w_row", d2, d1**W)
         w3 = node("w_top", 1, d2**H)

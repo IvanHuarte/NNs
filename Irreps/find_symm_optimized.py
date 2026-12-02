@@ -37,14 +37,12 @@ sizes = config_cm["sizes"]
 k_max = config["basis_builder"]["action_setup"]["k_max"]
 
 for size in sizes:
-
     N = int(jnp.prod(jnp.array(size)))
     hilbert = nk.hilbert.Spin(s=1 / 2, N=N, total_sz=None)
 
     model_factory = ModelFactory(size, config_cm)
 
     for params in model_factory.get_params():
-
         cm_model_setup = model_factory.get_setup()
         cm_model_name = model_factory.name
         sim_label = "".join(
@@ -70,7 +68,6 @@ for size in sizes:
         cm_model = model_factory.get_model()
         cm, S_operators = cm_model.cm, model_factory.S_operators
 
-
         # --------------------------------------------------
         # Construcción del Hamiltoniano y del grupo
         # --------------------------------------------------
@@ -82,9 +79,7 @@ for size in sizes:
         D = configurations.shape[0]
 
         group = SymmGroup(
-            symmetries_config,
-            lattice_size=size,
-            all_states=configurations
+            symmetries_config, lattice_size=size, all_states=configurations
         )
 
         q_idx_generator = _all_idx_combinations(group.N_group)
@@ -103,7 +98,7 @@ for size in sizes:
 
             projector = group.get_irrep_projector_action(q_vector, norm=True)
 
-            v = np.random.randn(D) + 1j*np.random.randn(D)
+            v = np.random.randn(D) + 1j * np.random.randn(D)
             lhs = projector(H @ v)
             rhs = H @ projector(v)
             print("|| [H, P] v || =", np.linalg.norm(lhs - rhs))
@@ -112,7 +107,7 @@ for size in sizes:
             print(f"Building irrep basis...")
             Qq = build_irrep_basis(projector, D)
             dim_q = Qq.shape[1]
-            irrep_dim[q_vector] = dim_q 
+            irrep_dim[q_vector] = dim_q
             print("dim(q) =", dim_q)
 
             # -------- sanity checks --------
@@ -130,11 +125,13 @@ for size in sizes:
             print("Diagonalizing...")
             eigvals[q_vector] = np.linalg.eigvalsh(Hq)[:k_max]
             print("E =", eigvals[q_vector])
-            np.savetxt(folder_path + f"Spectrum_{sim_label}_irrep_{q_vector}.txt", eigvals[q_vector])
+            np.savetxt(
+                folder_path + f"Spectrum_{sim_label}_irrep_{q_vector}.txt",
+                eigvals[q_vector],
+            )
 
             global_min = min(global_min, eigvals[q_vector].min())
             global_max = max(global_max, eigvals[q_vector].max())
-
 
         # --- Figura 2: eigenvalues ---
         fig2, ax2 = plt.subplots(figsize=(20, 20))
@@ -160,7 +157,9 @@ for size in sizes:
         ax2.set_xticks(range(len(eigvals)))
         ax2.set_xticklabels([str(q) for q in eigvals.keys()], rotation=45, ha="right")
         span = global_max - global_min
-        ax2.hlines(global_min, -0.5, len(eigvals) - 0.5, linestyles="dashed", color="green")
+        ax2.hlines(
+            global_min, -0.5, len(eigvals) - 0.5, linestyles="dashed", color="green"
+        )
         ax2.set_ylim(global_min - 0.2 * span, global_max + 0.2 * span)
 
         # Save manually

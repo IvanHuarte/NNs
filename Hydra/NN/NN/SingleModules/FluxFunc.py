@@ -44,7 +44,6 @@ def set_operations(operation, axis):
 
 
 class Sum(nn.Module):
-
     axis: int = -1
     activation: Callable = None
 
@@ -57,7 +56,6 @@ class Sum(nn.Module):
 
 
 class Mean(nn.Module):
-
     axis: int = -1
 
     @nn.compact
@@ -66,7 +64,6 @@ class Mean(nn.Module):
 
 
 class FinalFF(nn.Module):
-
     channels: int
     operation_1: str
     operation_2: str
@@ -224,7 +221,6 @@ class ComplexHead(nn.Module):
 
 
 class SzaboOutput(nn.Module):
-
     lattice_size: tuple[int, int]
 
     @nn.compact

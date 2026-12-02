@@ -185,20 +185,21 @@ class Lattice:
         indices = jnp.triu_indices_from(distances, k=1)
 
         if bc == "open":
-
             dis = jnp.linalg.norm(positions[indices[0]] - positions[indices[1]], axis=1)
 
         elif bc == "periodic":
-
             Lu1 = self.L[0] * self.basis[0]
             Lu2 = self.L[1] * self.basis[1]
             d = positions[indices[0]] - positions[indices[1]]
             # signed images: abs(d) is only valid for orthogonal bases (triangular L0 != L1)
             dis = jnp.min(
-                jnp.stack([
-                    jnp.linalg.norm(d + n1 * Lu1 + n2 * Lu2, axis=1)
-                    for n1 in (-2, -1, 0, 1, 2) for n2 in (-2, -1, 0, 1, 2)
-                ]),
+                jnp.stack(
+                    [
+                        jnp.linalg.norm(d + n1 * Lu1 + n2 * Lu2, axis=1)
+                        for n1 in (-2, -1, 0, 1, 2)
+                        for n2 in (-2, -1, 0, 1, 2)
+                    ]
+                ),
                 axis=0,
             )
 
@@ -236,7 +237,6 @@ class Lattice:
         neighbors = []
 
         for lat_dist in distances:
-
             v = np.sort(lat_dist)[1:]
             v_idx = np.argsort(lat_dist)[1:]
             mask = np.abs(v[1:] - v[:-1]) <= atol
@@ -244,7 +244,6 @@ class Lattice:
             N = [[]]
             N[0].append(int(v_idx[0]))
             for i in range(len(mask)):
-
                 if mask[i]:
                     N[-1].append(int(v_idx[i + 1]))
                 else:
@@ -288,7 +287,6 @@ class Lattice:
         terms = []
 
         for u1_0, u2_0 in u_idx:
-
             c0 = dx[0]
             c1 = dx[1]
             u1 = int(u1_0 + dx[2][0])
@@ -359,7 +357,6 @@ class Lattice:
         neighbors = dict((i, []) for i in range(len(self.order)))
 
         if self.bc == "periodic":
-
             terms = [(p0, self.periodic_neighbor(p1)) for p0, p1 in terms]
 
         neigh = [self.lat2atom_idx(l_p) for l_p in terms]
@@ -510,14 +507,13 @@ class Lattice:
     def plot_neighbors(self, ax, NN_max):
 
         if NN_max > 6:
-            raise ValueError("Too much neighbors to plot. " "The limit is 6 neighbors.")
+            raise ValueError("Too much neighbors to plot. The limit is 6 neighbors.")
 
         linestyles = ["-", "--", "-.", "dotted", "dotted", "dotted"]
         colors = ["k", "r", "orange", "g", "b", "purple"]
         nearest_neighbours = ["NN", "NN2", "NN3", "NN4", "NN5", "NN6"]
 
         for i, nn in enumerate(nearest_neighbours[:NN_max]):
-
             terms = self.find_terms_from_pair(nn)
 
             edge_positions = np.array(

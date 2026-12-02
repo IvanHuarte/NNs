@@ -110,7 +110,9 @@ RECOVER = {"enabled": True, "window": 50, "rel_gap": 5e-3, "var_ratio": 3.0}
 def _energy_bound(H):
     """sum_k ||h_k|| >= |E| for H = sum_k h_k (np.inf if H is not a LocalOperator)."""
     try:
-        ops = (H.to_local_operator() if hasattr(H, "to_local_operator") else H).operators
+        ops = (
+            H.to_local_operator() if hasattr(H, "to_local_operator") else H
+        ).operators
     except AttributeError:
         return np.inf
     dense = lambda o: o.todense() if hasattr(o, "todense") else np.asarray(o)
@@ -141,8 +143,9 @@ class _Tracker:
 
     def passes(self, rec):
         """rec within the vscore_max / variance_rel_max bounds (True when both are off)."""
-        return ((self.vscore_max is None or rec["vscore"] < self.vscore_max)
-                and (self.variance_rel_max is None or rec["var_ok"]))
+        return (self.vscore_max is None or rec["vscore"] < self.vscore_max) and (
+            self.variance_rel_max is None or rec["var_ok"]
+        )
 
     def is_better(self, rec, e_low=np.inf):
         b = self.best
@@ -165,7 +168,9 @@ class _Tracker:
         # best: joint score with optional noise margin
         margin = 0.0
         if self.z:
-            margin = self.z * np.sqrt((rec["variance"] + b["variance"]) / rec["n_samples"])
+            margin = self.z * np.sqrt(
+                (rec["variance"] + b["variance"]) / rec["n_samples"]
+            )
         return self.score(rec) < self.score(b) - margin
 
 
@@ -223,17 +228,29 @@ class BestIterKeeper:
         self.trace_path = None
         self._trace = []
         if self.orbax_path:
-            base = self.orbax_path[: -len("_best.orbax")] if self.orbax_path.endswith("_best.orbax") else self.orbax_path
+            base = (
+                self.orbax_path[: -len("_best.orbax")]
+                if self.orbax_path.endswith("_best.orbax")
+                else self.orbax_path
+            )
             self.trace_path = base + "_trace.txt"
             os.makedirs(os.path.dirname(self.trace_path) or ".", exist_ok=True)
             with open(self.trace_path, "w") as f:
                 f.write("# step stage local_step energy variance vscore\n")
 
         self.variance_window = max(1, int(variance_window))
-        setup = {"vscore_max": vscore_max, "variance_rel_max": variance_rel_max, "c": 8.0, "z": 0.0, "vscore_window": 0.01,
-                 **(best_setup or {})}
+        setup = {
+            "vscore_max": vscore_max,
+            "variance_rel_max": variance_rel_max,
+            "c": 8.0,
+            "z": 0.0,
+            "vscore_window": 0.01,
+            **(best_setup or {}),
+        }
         self.E_bound = _energy_bound(Hamiltonian)
-        self.e_low = np.inf  # lowest valid energy of the current stage within the bounds
+        self.e_low = (
+            np.inf
+        )  # lowest valid energy of the current stage within the bounds
         modes = [mode] if isinstance(mode, str) else list(mode)
         if not modes:
             raise ValueError("keeper: at least one mode is needed")
@@ -294,13 +311,23 @@ class BestIterKeeper:
                 f"{self.step} {self.stage} {rec['local_step']} {energy:.10g} {variance:.10g} {vscore:.10g}\n"
             )
 
-        valid = bool(np.isfinite(energy) and np.isfinite(variance) and variance >= 0
-                     and abs(energy) <= self.E_bound)
-        if valid and self.trackers[self.primary].passes(rec):  # a variance spike never moves the front
+        valid = bool(
+            np.isfinite(energy)
+            and np.isfinite(variance)
+            and variance >= 0
+            and abs(energy) <= self.E_bound
+        )
+        if valid and self.trackers[self.primary].passes(
+            rec
+        ):  # a variance spike never moves the front
             self.e_low = min(self.e_low, energy)
         eligible = rec["local_step"] > self.threshold
         for tr in self.trackers.values():
-            if valid and (eligible or tr.best is None) and tr.is_better(rec, self.e_low):
+            if (
+                valid
+                and (eligible or tr.best is None)
+                and tr.is_better(rec, self.e_low)
+            ):
                 tr.best = rec
                 tr.pending = self._host_copy(driver.state)
                 if tr.mode == self.primary and self.filename is not None:
@@ -321,7 +348,7 @@ class BestIterKeeper:
     def _variance_ok(self, variance):
         """variance <= k * median of the previous window of the stage (True when off or too early)."""
         k = self.trackers[self.primary].variance_rel_max
-        prev = np.asarray(self._stage_V[-self.variance_window:], float)
+        prev = np.asarray(self._stage_V[-self.variance_window :], float)
         prev = prev[np.isfinite(prev)]
         if k is None or len(prev) < 5:
             return True
@@ -356,7 +383,10 @@ class BestIterKeeper:
 
     def _metrics(self, tr):
         b = tr.best
-        out = {k: b[k] for k in ("energy", "variance", "vscore", "step", "local_step", "stage")}
+        out = {
+            k: b[k]
+            for k in ("energy", "variance", "vscore", "step", "local_step", "stage")
+        }
         out["mode"] = tr.mode
         out["score"] = tr.score(b)
         return out
@@ -459,8 +489,10 @@ class BestIterKeeper:
         e_best, e_last = float(np.mean(E[i : i + w])), float(np.mean(E[-w:]))
         v_best, v_last = float(np.median(V[i : i + w])), float(np.median(V[-w:]))
         gap = (s_last - s_best) / abs(e_best)
-        msg = (f"last {w} steps: E={e_last:.5g} Var={v_last:.3g}; best window "
-               f"(local step {i}): E={e_best:.5g} Var={v_best:.3g}; score gap {gap:.2e}")
+        msg = (
+            f"last {w} steps: E={e_last:.5g} Var={v_last:.3g}; best window "
+            f"(local step {i}): E={e_best:.5g} Var={v_best:.3g}; score gap {gap:.2e}"
+        )
         unstable = bool(gap > rc["rel_gap"] and v_last > rc["var_ratio"] * v_best)
         return unstable, msg
 
@@ -472,15 +504,21 @@ class BestIterKeeper:
         params = vstate.parameters
         if not self.recover.get("enabled", True):
             return params
-        finite = all(bool(np.all(np.isfinite(np.asarray(x))))
-                     for x in jax.tree_util.tree_leaves(jax.device_get(params)))
+        finite = all(
+            bool(np.all(np.isfinite(np.asarray(x))))
+            for x in jax.tree_util.tree_leaves(jax.device_get(params))
+        )
         unstable, msg = self.stage_end_check()
         if finite and not unstable:
-            print(f"[keeper] stage{self.stage} ends stable ({msg}): next stage starts from the final state")
+            print(
+                f"[keeper] stage{self.stage} ends stable ({msg}): next stage starts from the final state"
+            )
             return params
         tr = self.trackers[self.primary]
         if tr.best is None:
-            print(f"[keeper] stage{self.stage} ends unstable but no best was kept: final state used")
+            print(
+                f"[keeper] stage{self.stage} ends unstable but no best was kept: final state used"
+            )
             return params
         why = msg if finite else "non-finite parameters"
         if tr.pending is not None:
@@ -488,9 +526,14 @@ class BestIterKeeper:
         else:
             self.flush(wait=True)
             best = ocp.PyTreeCheckpointer().restore(
-                os.path.join(self.best_path(self.primary, tr.best["stage"]), "parameters"))
-        print(f"[keeper] stage{self.stage} ends UNSTABLE ({why}): next stage starts from the "
-              f"'{self.primary}' state of step {tr.best['step']} (E={tr.best['energy']:.6g})")
+                os.path.join(
+                    self.best_path(self.primary, tr.best["stage"]), "parameters"
+                )
+            )
+        print(
+            f"[keeper] stage{self.stage} ends UNSTABLE ({why}): next stage starts from the "
+            f"'{self.primary}' state of step {tr.best['step']} (E={tr.best['energy']:.6g})"
+        )
         return flax.serialization.from_state_dict(params, best)
 
     def finalize(self):
@@ -512,7 +555,10 @@ class BestIterKeeper:
     def summary(self):
         """{mode: [best of each stage]} for the results JSON."""
         return {
-            m: [{k: v for k, v in e.items() if not k.startswith("_")} for e in tr.history]
+            m: [
+                {k: v for k, v in e.items() if not k.startswith("_")}
+                for e in tr.history
+            ]
             for m, tr in self.trackers.items()
         }
 
@@ -524,7 +570,9 @@ class BestIterKeeper:
         mode = mode or self.primary
         tr = self.trackers[mode]
         if tr.best is None:  # the last stage never produced a valid state
-            print(f"[keeper] no valid state kept for mode {mode!r}: the final state is used")
+            print(
+                f"[keeper] no valid state kept for mode {mode!r}: the final state is used"
+            )
             self.best_state, self.best_step = vstate, self.step
             self.best_state_energy = self.best_state_vscore = np.nan
             return vstate
@@ -534,7 +582,9 @@ class BestIterKeeper:
         else:
             params = tr.pending[0]
         # same container types as the live parameters (dict/FrozenDict)
-        vstate.parameters = flax.serialization.from_state_dict(vstate.parameters, params)
+        vstate.parameters = flax.serialization.from_state_dict(
+            vstate.parameters, params
+        )
         self.best_state = vstate
         self.best_state_energy = tr.best["energy"]
         self.best_state_vscore = tr.best["vscore"]

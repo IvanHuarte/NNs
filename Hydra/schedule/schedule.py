@@ -13,7 +13,6 @@ from Hydra.schedule.utils import (
 
 
 class Schedule:
-
     def __init__(self, setup, code2path):
 
         self.eon = 0
@@ -97,9 +96,7 @@ class Schedule:
                     # Record the trained paths ('A' kept as is). Codes of
                     # eons never reached keep the code itself.
                     c2p = self.code2path_history.get(i_eon, {})
-                    mode = [
-                        "/".join(c2p[idx]) if idx in c2p else idx for idx in mode
-                    ]
+                    mode = ["/".join(c2p[idx]) if idx in c2p else idx for idx in mode]
                     epochs.append(epo)
                     modes.append(mode)
                     lr_instructions.append(lr)
@@ -139,7 +136,6 @@ class Schedule:
                 n_pers = len(era_epo)
 
                 for i_per, (epo, mode, lr) in enumerate(zip(era_epo, era_mode, era_lr)):
-
                     mode, lr = decode_arch_labels(self.eon_code2path, mode, lr)
                     period_array, info = generate_period(epo, mode, lr)
                     if not isinstance(period_array, list):
@@ -160,7 +156,6 @@ class Schedule:
     def schedule(self, return_array=False):
 
         for period_array, info, change in self.schedule_generator():
-
             if return_array:
                 yield period_array, info
                 continue
@@ -201,7 +196,10 @@ class Schedule:
                         f"diag_shift of eon {i} has {len(ds)} curves for "
                         f"{len(eon_periods[i])} periods"
                     )
-                curves += [jnp.atleast_1d(period_from_string(m, d)) for m, d in zip(eon_periods[i], ds)]
+                curves += [
+                    jnp.atleast_1d(period_from_string(m, d))
+                    for m, d in zip(eon_periods[i], ds)
+                ]
                 funcs += [d.split("(")[0] for d in ds]
             main_ds_array = jnp.concatenate(curves)
 

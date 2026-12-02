@@ -17,15 +17,29 @@ from Hydra.NN.Hydra import Hydra
 LATTICE = (4, 4)
 STORAGE = {
     "ViT2D": {
-        "token_size": [1, 2], "embedding_d": 8, "n_heads": 2,
-        "n_blocks": 1, "n_ffn_layers": 1, "final_architecture": None,
+        "token_size": [1, 2],
+        "embedding_d": 8,
+        "n_heads": 2,
+        "n_blocks": 1,
+        "n_ffn_layers": 1,
+        "final_architecture": None,
     },
     "OutputHead": {"d_model": 8, "only_phase": False},
-    "MLP": {"hidden_alpha": [1], "activation": ["swish"], "final_architecture": [1], "only_phase": False},
+    "MLP": {
+        "hidden_alpha": [1],
+        "activation": ["swish"],
+        "final_architecture": [1],
+        "only_phase": False,
+    },
     "MarshallSign": {},
 }
 SYMM = {
-    "Traslation": {"on": False, "irrep": [0, 0], "use_anchor": False, "save_memory": False},
+    "Traslation": {
+        "on": False,
+        "irrep": [0, 0],
+        "use_anchor": False,
+        "save_memory": False,
+    },
     "Z2": {"on": False, "trivial_Z2": True, "symm_modulus": False},
 }
 
@@ -47,17 +61,28 @@ def hydra(template, z2=None):
 
 def test_split_training_with_transversal():
     text = hydra(
-        {"SplitTraining": {
-            "Transversal": {"MLP": {}, "MLP_1": {}},
-            "Sequential": {"ViT2D": {}, "OutputHead": {}},
-        }}
+        {
+            "SplitTraining": {
+                "Transversal": {"MLP": {}, "MLP_1": {}},
+                "Sequential": {"ViT2D": {}, "OutputHead": {}},
+            }
+        }
     ).draw_architecture()
     for piece in [
-        "Wrappers: NNWrapper", "Root: SplitTraining",
-        "<----- Transversal (0)", "║ MLP (00) ║", "║ MLP (01) ║",
-        "<----- Sequential (1)", "║ ViT2D (10) ║", "║ OutputHead (11) ║",
-        "<Modulus>", "<Phase>", "X_in  (B, N) → (B, Lx, Ly, 1)", "log ψ(x)",
-        "Σ : sum of the branches", "+i : Modulus + i·Phase",
+        "Wrappers: NNWrapper",
+        "Root: SplitTraining",
+        "<----- Transversal (0)",
+        "║ MLP (00) ║",
+        "║ MLP (01) ║",
+        "<----- Sequential (1)",
+        "║ ViT2D (10) ║",
+        "║ OutputHead (11) ║",
+        "<Modulus>",
+        "<Phase>",
+        "X_in  (B, N) → (B, Lx, Ly, 1)",
+        "log ψ(x)",
+        "Σ : sum of the branches",
+        "+i : Modulus + i·Phase",
     ]:
         assert piece in text, piece
     # Only single modules are boxed; the root flux module is not drawn
@@ -67,7 +92,12 @@ def test_split_training_with_transversal():
 
 def test_modules_without_parameters_have_no_code():
     text = hydra(
-        {"SplitTraining": {"Sequential": {"ViT2D": {}, "OutputHead": {}}, "MarshallSign": {}}}
+        {
+            "SplitTraining": {
+                "Sequential": {"ViT2D": {}, "OutputHead": {}},
+                "MarshallSign": {},
+            }
+        }
     ).draw_architecture()
     assert "║ MarshallSign ║" in text
 
@@ -84,10 +114,12 @@ def test_symmetries_show_their_operation():
 def test_connectors_are_continuous():
     """Every vertical connector in a line continues in the next line."""
     text = hydra(
-        {"SplitTraining": {
-            "Transversal": {"MLP": {}, "MLP_1": {}},
-            "Sequential": {"ViT2D": {}, "OutputHead": {}},
-        }}
+        {
+            "SplitTraining": {
+                "Transversal": {"MLP": {}, "MLP_1": {}},
+                "Sequential": {"ViT2D": {}, "OutputHead": {}},
+            }
+        }
     ).draw_architecture()
     lines = text.splitlines()
     width = max(map(len, lines))
@@ -107,15 +139,23 @@ def test_users_reference_architecture_with_cnn(capsys):
     """SplitTraining(Transversal(CNN, MLP), CvT)-like net: CNN gets
     lattice_size injected and the diagram is printed by update_info."""
     storage_cnn = {
-        "channels": [4], "strides": [[1, 1]], "kernel": [3, 3], "use_pooling": False,
-        "pooling_strides": [[1, 1]], "final_architecture": [1],
+        "channels": [4],
+        "strides": [[1, 1]],
+        "kernel": [3, 3],
+        "use_pooling": False,
+        "pooling_strides": [[1, 1]],
+        "final_architecture": [1],
     }
     STORAGE["CNN"] = storage_cnn
     try:
-        h = hydra({"SplitTraining": {
-            "Transversal": {"CNN": {}, "MLP": {}},
-            "Sequential": {"ViT2D": {}, "OutputHead": {}},
-        }})
+        h = hydra(
+            {
+                "SplitTraining": {
+                    "Transversal": {"CNN": {}, "MLP": {}},
+                    "Sequential": {"ViT2D": {}, "OutputHead": {}},
+                }
+            }
+        )
     finally:
         STORAGE.pop("CNN")
     out = capsys.readouterr().out
@@ -124,8 +164,16 @@ def test_users_reference_architecture_with_cnn(capsys):
 
 def test_merge_symbol_is_just_above_the_merge_node():
     text = hydra(
-        {"Sequential": {"ViT2D": {}, "Transversal": {
-            "OutputHead": {}, "OutputHead_1": {}, "operation": "product"}}}
+        {
+            "Sequential": {
+                "ViT2D": {},
+                "Transversal": {
+                    "OutputHead": {},
+                    "OutputHead_1": {},
+                    "operation": "product",
+                },
+            }
+        }
     ).draw_architecture()
     lines = text.splitlines()
     i = next(i for i, l in enumerate(lines) if "Π" in l and ":" not in l)

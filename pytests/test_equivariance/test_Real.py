@@ -24,13 +24,20 @@ class ToyComplex(nn.Module):
     @nn.compact
     def __call__(self, x):
         y = jnp.pad(x, ((0, 0), (1, 1), (1, 1), (0, 0)), mode="wrap")
-        y = jnp.tanh(nn.Conv(4, (3, 3), padding="VALID", param_dtype=jnp.float64)(y)).sum(axis=(1, 2))
-        a, b = nn.Dense(1, param_dtype=jnp.float64)(y), nn.Dense(1, param_dtype=jnp.float64)(y)
+        y = jnp.tanh(
+            nn.Conv(4, (3, 3), padding="VALID", param_dtype=jnp.float64)(y)
+        ).sum(axis=(1, 2))
+        a, b = (
+            nn.Dense(1, param_dtype=jnp.float64)(y),
+            nn.Dense(1, param_dtype=jnp.float64)(y),
+        )
         return a + 3j * b
 
 
 def test_is_twice_the_real_part():
-    lp = jax.random.normal(key, (200,)) * 2 + 1j * jax.random.uniform(key, (200,), minval=-9, maxval=9)
+    lp = jax.random.normal(key, (200,)) * 2 + 1j * jax.random.uniform(
+        key, (200,), minval=-9, maxval=9
+    )
     out = real_project_logpsi(lp)
     np.testing.assert_allclose(jnp.exp(out), jnp.exp(lp).real, rtol=1e-10, atol=1e-12)
     # the formula of the paper's code, log psi + log1p(exp(-2i Im log psi)) = log(2 Re psi)
@@ -56,7 +63,9 @@ def test_commutes_with_c4v(irrep):
     p = outer.init(key, x0)
     leaf = p["params"]["RealWrap"]["C4vWrap"]
     q = {"params": {"C4vWrap": {"RealWrap": leaf}}}
-    np.testing.assert_allclose(jnp.exp(outer.apply(p, x0)), jnp.exp(inner.apply(q, x0)), rtol=1e-8, atol=1e-12)
+    np.testing.assert_allclose(
+        jnp.exp(outer.apply(p, x0)), jnp.exp(inner.apply(q, x0)), rtol=1e-8, atol=1e-12
+    )
 
 
 def test_registered():

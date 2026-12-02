@@ -61,10 +61,17 @@ class MaskedViT2DBlock(nn.Module):
         if d % self.n_heads:
             raise ValueError("The number of heads must divide the embedding dimensions")
         sa = MaskedPositionalAttention(
-            self.grid, self.n_heads, d // self.n_heads, name="MultiHeadPositionalAttention_0"
+            self.grid,
+            self.n_heads,
+            d // self.n_heads,
+            name="MultiHeadPositionalAttention_0",
         )
-        x = x + sa(nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_0")(x), mask)
-        ffn = MultiLayerPerceptron([d] * self.n_ffn_layers, name="MultiLayerPerceptron_0")
+        x = x + sa(
+            nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_0")(x), mask
+        )
+        ffn = MultiLayerPerceptron(
+            [d] * self.n_ffn_layers, name="MultiLayerPerceptron_0"
+        )
         return ffn(x) + x
 
 
@@ -75,7 +82,9 @@ class ARViT2D(ARModule):
     n_blocks: int = 2
     n_ffn_layers: int = 1
     embed: str = "mix"
-    start_init: float = 0.02  # std of the start vector at init (see the module docstring)
+    start_init: float = (
+        0.02  # std of the start vector at init (see the module docstring)
+    )
     start_mode: str = "all"  # "mix" embedding: start on every token ("all") or on the first unit ("first")
 
     def unit_shape(self):
@@ -86,20 +95,30 @@ class ARViT2D(ARModule):
             raise ValueError(f"embed={self.embed!r}, expected one of {EMBEDS}")
         B = x.shape[0]
         tok = x.reshape(B, -1)[:, g.sites]  # (B, U, m), patch order
-        e = nn.Dense(self.embedding_d, dtype=DTYPE, param_dtype=DTYPE, name="Dense_0")(tok)
-        start = self.param("start", nn.initializers.normal(self.start_init), (self.embedding_d,), DTYPE)
+        e = nn.Dense(self.embedding_d, dtype=DTYPE, param_dtype=DTYPE, name="Dense_0")(
+            tok
+        )
+        start = self.param(
+            "start", nn.initializers.normal(self.start_init), (self.embedding_d,), DTYPE
+        )
 
         if self.embed == "mix":
             if self.start_mode not in ("all", "first"):
-                raise ValueError(f"start_mode={self.start_mode!r}, expected 'all' or 'first'")
+                raise ValueError(
+                    f"start_mode={self.start_mode!r}, expected 'all' or 'first'"
+                )
             strict = rank_mask(g.rank, g.rank, strict=True) if causal else None
             h = MaskedAffinity(g.grid, name="causal_embed")(e, strict)
             if self.start_mode == "all":
                 h = h + start
-            elif causal:  # "first": the unmasked pass stays token-translation equivariant
+            elif (
+                causal
+            ):  # "first": the unmasked pass stays token-translation equivariant
                 h = h + jnp.asarray((g.rank == 0)[None, :, None], DTYPE) * start
         elif causal:
-            prev = g.order[g.rank - 1]  # previous unit in the order (garbage for the first)
+            prev = g.order[
+                g.rank - 1
+            ]  # previous unit in the order (garbage for the first)
             first = (g.rank == 0)[None, :, None]
             h = jnp.where(first, start, e[:, prev, :])
         else:

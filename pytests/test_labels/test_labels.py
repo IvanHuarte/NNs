@@ -45,11 +45,27 @@ DATE = "20261106T101010"
 UUID = "abcd1234"
 
 CM_SETUPS = [
-    {"name": "J1J2Square", "size": [4, 4], "params": {"J1": 1.0, "J2": 0.5, "fields": [0.0, 0.1, 0.0]}},
+    {
+        "name": "J1J2Square",
+        "size": [4, 4],
+        "params": {"J1": 1.0, "J2": 0.5, "fields": [0.0, 0.1, 0.0]},
+    },
     {"name": "Oxalate", "size": [4, 4], "params": {"couplings": [0.2, 9.0, 72.0]}},
-    {"name": "LRChain", "size": [8, 1], "params": {"J": 1.0, "alpha": 3.0, "fields": [0.5, 0.0]}},
-    {"name": "LRSquare", "size": [4, 4], "params": {"J": -1.0, "alpha": 1.5, "fields": [0.5, 0.2]}},
-    {"name": "SSMSquare", "size": [4, 4], "params": {"J": 1.0, "Jp": 0.7, "fields": [0.0, 0.0, 0.0]}},
+    {
+        "name": "LRChain",
+        "size": [8, 1],
+        "params": {"J": 1.0, "alpha": 3.0, "fields": [0.5, 0.0]},
+    },
+    {
+        "name": "LRSquare",
+        "size": [4, 4],
+        "params": {"J": -1.0, "alpha": 1.5, "fields": [0.5, 0.2]},
+    },
+    {
+        "name": "SSMSquare",
+        "size": [4, 4],
+        "params": {"J": 1.0, "Jp": 0.7, "fields": [0.0, 0.0, 0.0]},
+    },
     {
         "name": "IsingSquare",
         "size": [4, 4],
@@ -93,15 +109,25 @@ def test_j1j2_label_is_parsed_by_plot_scripts():
 
 
 def test_unregistered_model_gets_generic_label():
-    cm = {"name": "NewModel", "size": [3, 3], "params": {"g": 0.3, "h": [1, 2], "g_list": [1]}}
+    cm = {
+        "name": "NewModel",
+        "size": [3, 3],
+        "params": {"g": 0.3, "h": [1, 2], "g_list": [1]},
+    }
     lab = make_labels(cm, "Net", UUID, date=DATE)
     assert lab.sim == f"NewModel_Net_simulation_3x3_g_0.3_h_1_2_date_{DATE}_UUID_{UUID}"
     assert "g=0.3" in lab.title and "g_list" not in lab.title
 
 
 def test_oxalate_label_before_preprocess():
-    raw = {"name": "Oxalate", "size": [4, 4], "params": {"strength": 0.2, "theta": 9.0, "phi": 72.0}}
-    assert make_labels(raw, "N", UUID, DATE) == make_labels(CM_SETUPS[1], "N", UUID, DATE)
+    raw = {
+        "name": "Oxalate",
+        "size": [4, 4],
+        "params": {"strength": 0.2, "theta": 9.0, "phi": 72.0},
+    }
+    assert make_labels(raw, "N", UUID, DATE) == make_labels(
+        CM_SETUPS[1], "N", UUID, DATE
+    )
 
 
 def test_labels_from_artifact():
@@ -126,7 +152,10 @@ def test_run_paths_same_layout():
         "/base/J1J2Square/Net_Sequential_ViT2D_OutputHead/Size_6x6/"
         f"{schedule_label}/UUID_{UUID}/"
     )
-    assert paths.parent == f"/base/J1J2Square/Net_Sequential_ViT2D_OutputHead/Size_6x6/{schedule_label}/"
+    assert (
+        paths.parent
+        == f"/base/J1J2Square/Net_Sequential_ViT2D_OutputHead/Size_6x6/{schedule_label}/"
+    )
     assert len(make_run_paths(config, "A", "B", nn_setup, [2, 2]).uuid) == 8
 
 
@@ -146,7 +175,11 @@ def test_display_simulation_settings():
 
     console = Console(record=True, width=160)
     display_simulation_settings(
-        cm_setup={**CM_SETUPS[0], "kwargs_lattice": {"bc": "periodic"}, "S_operators": False},
+        cm_setup={
+            **CM_SETUPS[0],
+            "kwargs_lattice": {"bc": "periodic"},
+            "S_operators": False,
+        },
         nn_name=nn_name,
         nn_evol_setup=c2[nn_name],
         sampler_setup=resolve_sampler_setup(c0["sampler"]),
@@ -159,8 +192,18 @@ def test_display_simulation_settings():
         console=console,
     )
     out = console.export_text()
-    for text in ("n_samples", "2048", "n_ranks", "Schedule", "diag_shift",
-                 "J2", "0.5", "periodic", c0["VMC"]["selection"], "stage0"):
+    for text in (
+        "n_samples",
+        "2048",
+        "n_ranks",
+        "Schedule",
+        "diag_shift",
+        "J2",
+        "0.5",
+        "periodic",
+        c0["VMC"]["selection"],
+        "stage0",
+    ):
         assert text in out, text
     assert "epochs_struct" not in out  # no raw structs
 
@@ -183,7 +226,9 @@ def fake_log(n=30, E0=-10.0):
 
 @pytest.mark.parametrize("with_ed", [True, False])
 def test_dump_callback(tmp_path, with_ed):
-    ed = EDResult(E_global=-10.5, E_irrep=-10.2, irrep=[0, 0]) if with_ed else EDResult()
+    ed = (
+        EDResult(E_global=-10.5, E_irrep=-10.2, irrep=[0, 0]) if with_ed else EDResult()
+    )
     lab = make_labels(CM_SETUPS[0], "Net", UUID, date=DATE)
     log = fake_log()
     art = dump_callback(
@@ -237,7 +282,9 @@ def test_checkpoint_callback(legacy_units):
     # Reference line at -10 in both cases (legacy energies stored as E/4)
     ref = ax[0].collections[0].get_segments()[0][0][1]
     assert ref == pytest.approx(-10.0)
-    np.testing.assert_allclose(ax[1].lines[0].get_ydata(), np.abs(np.array(energy) + 10) / 10)
+    np.testing.assert_allclose(
+        ax[1].lines[0].get_ydata(), np.abs(np.array(energy) + 10) / 10
+    )
 
     fig, ax = checkpoint_callback(None, steps, energy, [1, 1, 1, 1])
     assert len(ax) == 2
@@ -249,9 +296,17 @@ def test_checkpoint_callback(legacy_units):
 
 from Hydra.label_utils import arch_label, experiment_name, irrep_code
 
+
 def tpl(net, irrep, coset=(2, 2), **net_kw):
-    return {"Sequivariant": {net: dict(net_kw), "OutputHead": {}, "irrep": list(irrep),
-                             "phase_mode": "angle", "coset": list(coset)}}
+    return {
+        "Sequivariant": {
+            net: dict(net_kw),
+            "OutputHead": {},
+            "irrep": list(irrep),
+            "phase_mode": "angle",
+            "coset": list(coset),
+        }
+    }
 
 
 def test_experiment_name():
@@ -269,16 +324,26 @@ def test_arch_label_single_stage():
 def test_arch_label_irrep_chain():
     evo = {
         "stage0": {"template": tpl("ViT2D", (0, 0))},
-        "stage1": {"template": tpl("ViT2D", (4, 4)), "symm_wrapper": {"Z2": {"trivial_Z2": False}}},
+        "stage1": {
+            "template": tpl("ViT2D", (4, 4)),
+            "symm_wrapper": {"Z2": {"trivial_Z2": False}},
+        },
         "stage2": {"template": {"Sequential": {"ViT2D": {}, "OutputHead": {}}}},
     }
     # repeated architectures are written once
-    assert arch_label(evo) == "Sequivariant_ViT2D-OutputHead+Sequential_ViT2D-OutputHead"
+    assert (
+        arch_label(evo) == "Sequivariant_ViT2D-OutputHead+Sequential_ViT2D-OutputHead"
+    )
 
 
 def test_arch_label_nested_flux():
-    evo = {"stage0": {"template": {"Sequential": {
-        "Transversal": {"CNN": {}, "MLP": {}}, "OutputHead": {}}}}}
+    evo = {
+        "stage0": {
+            "template": {
+                "Sequential": {"Transversal": {"CNN": {}, "MLP": {}}, "OutputHead": {}}
+            }
+        }
+    }
     assert arch_label(evo) == "Sequential_(Transversal_CNN-MLP)-OutputHead"
 
 
@@ -289,4 +354,6 @@ def test_make_labels_with_arch():
     assert lab.ED.startswith("J1J2Square_CvT3OH000_xED_4x4_")
     J1, J2 = re.search(r"_J1J2_([0-9\.]+_[0-9\.]+)_", lab.json).group(1).split("_")
     assert (J1, J2) == ("1.0", "0.5")
-    assert make_labels(CM_SETUPS[0], "N", UUID, DATE) == make_labels(CM_SETUPS[0], "N", UUID, DATE, arch=None)
+    assert make_labels(CM_SETUPS[0], "N", UUID, DATE) == make_labels(
+        CM_SETUPS[0], "N", UUID, DATE, arch=None
+    )

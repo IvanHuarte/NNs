@@ -17,7 +17,9 @@ def c4v_images(x):
 
 def c4v_characters(irrep):
     a, b = C4V_IRREPS[irrep]
-    return jnp.array([a**k * b**m for m in range(2) for k in range(4)], dtype=jnp.float32)
+    return jnp.array(
+        [a**k * b**m for m in range(2) for k in range(4)], dtype=jnp.float32
+    )
 
 
 class C4v(nn.Module):
@@ -43,7 +45,9 @@ class C4v(nn.Module):
         if x.shape[1] != x.shape[2]:
             raise ValueError(f"C4v needs a square lattice, got {x.shape[1:3]}")
         B = x.shape[0]
-        log_psi = jnp.atleast_1d(self.worker(c4v_images(x).reshape(8 * B, *x.shape[1:])))
+        log_psi = jnp.atleast_1d(
+            self.worker(c4v_images(x).reshape(8 * B, *x.shape[1:]))
+        )
         log_psi = log_psi.reshape(8, B, *log_psi.shape[1:])
         chi = c4v_characters(self.irrep).reshape((8,) + (1,) * (log_psi.ndim - 1))
         return logsumexp_cplx(log_psi, b=chi, axis=0)

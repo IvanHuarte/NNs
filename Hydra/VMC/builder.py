@@ -8,7 +8,6 @@ from .drivers import REGISTRY_VMC
 
 
 class VMCBuilder:
-
     def __init__(self, setup):
         self.selection = setup["selection"]
         self.setup = deepcopy(setup[self.selection])

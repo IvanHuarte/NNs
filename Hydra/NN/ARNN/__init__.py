@@ -42,7 +42,9 @@ class ARNNWrapper(nk.models.AbstractARNN):
         return jnp.atleast_1d(jnp.squeeze(x))
 
     def conditionals_log_psi(self, inputs):
-        return self.ARNN_model.conditionals_log_psi(inputs.reshape(-1, self.hilbert.size))
+        return self.ARNN_model.conditionals_log_psi(
+            inputs.reshape(-1, self.hilbert.size)
+        )
 
     def conditional(self, inputs: jnp.ndarray, index: int) -> jnp.ndarray:
         # Same as NetKet's AbstractARNN.conditional, redefined so that
@@ -70,7 +72,9 @@ class ARNNWrapper(nk.models.AbstractARNN):
 
     def unit_conditional(self, inputs, index):
         if self._has("unit_conditional"):
-            return self.ARNN_model.unit_conditional(inputs.reshape(-1, self.hilbert.size), index)
+            return self.ARNN_model.unit_conditional(
+                inputs.reshape(-1, self.hilbert.size), index
+            )
         return self.conditional(inputs, index)
 
     def postprocess_samples(self, x, key):

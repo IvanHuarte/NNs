@@ -65,7 +65,9 @@ class PEPSHead(nn.Module):
     @nn.compact
     def __call__(self, x):
         if x.ndim != 4:
-            raise ValueError(f"PEPSHead needs the feature grid (B, H, W, C), got shape {x.shape}")
+            raise ValueError(
+                f"PEPSHead needs the feature grid (B, H, W, C), got shape {x.shape}"
+            )
         B, H, W, C = x.shape
         D = self.bond_dim
         cdtype = jnp.complex64 if DTYPE == jnp.float32 else jnp.complex128
@@ -93,8 +95,14 @@ class PEPSHead(nn.Module):
             M = a[:, i, 0]
             for j in range(1, W):
                 n = D ** (j + 1)
-                M = jnp.einsum("blrUV,brsud->blsUuVd", M, a[:, i, j]).reshape(B, D, D, n, n)
-            R = jnp.trace(M, axis1=1, axis2=2)  # close the horizontal loop: (B, D^W, D^W)
-            P, ls = rescale(R if P is None else P @ R, 2)  # rows i-1 -> i: d of row i-1 = u of row i
+                M = jnp.einsum("blrUV,brsud->blsUuVd", M, a[:, i, j]).reshape(
+                    B, D, D, n, n
+                )
+            R = jnp.trace(
+                M, axis1=1, axis2=2
+            )  # close the horizontal loop: (B, D^W, D^W)
+            P, ls = rescale(
+                R if P is None else P @ R, 2
+            )  # rows i-1 -> i: d of row i-1 = u of row i
             log_psi = log_psi + ls
         return (log_psi + jnp.log(jnp.trace(P, axis1=-2, axis2=-1)))[:, None]

@@ -30,7 +30,6 @@ FFN_FACTOR = 4
 
 
 class ConvProjectionBlock(nn.Module):
-
     channels: int
     n_heads: int = 1
 
@@ -38,7 +37,9 @@ class ConvProjectionBlock(nn.Module):
     def __call__(self, x: jt.ArrayLike) -> jt.ArrayLike:
         B = x.shape[0]
         C = self.channels
-        assert C % self.n_heads == 0, "Channels must be divisible by the number of heads"
+        assert C % self.n_heads == 0, (
+            "Channels must be divisible by the number of heads"
+        )
         head_dim = C // self.n_heads
 
         x_res = x
@@ -48,18 +49,25 @@ class ConvProjectionBlock(nn.Module):
         K = DepthPointwiseConv(C, kernel=(3, 3))(x)
         V = DepthPointwiseConv(C, kernel=(3, 3))(x)
         _, H, W, _ = Q.shape
-        Q, K, V = (t.reshape((B, H * W, self.n_heads, head_dim)).transpose((0, 2, 1, 3)) for t in (Q, K, V))
+        Q, K, V = (
+            t.reshape((B, H * W, self.n_heads, head_dim)).transpose((0, 2, 1, 3))
+            for t in (Q, K, V)
+        )
 
-        atten = nn.softmax(jnp.matmul(Q, jnp.swapaxes(K, -2, -1)) / jnp.sqrt(head_dim), axis=-1)
+        atten = nn.softmax(
+            jnp.matmul(Q, jnp.swapaxes(K, -2, -1)) / jnp.sqrt(head_dim), axis=-1
+        )
         attention = jnp.matmul(atten, V).transpose((0, 2, 1, 3)).reshape((B, H, W, C))
-        attention = nn.Dense(C, param_dtype=DTYPE, name="attn_out_proj")(attention)  # W_O
+        attention = nn.Dense(C, param_dtype=DTYPE, name="attn_out_proj")(
+            attention
+        )  # W_O
 
         x = x_res + attention
         x_in = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_pre_ffn")(x)
 
-        x_ffn = MultiLayerPerceptron(layer_widths=(C * FFN_FACTOR,), activation_function=nn.gelu)(
-            x_in.reshape((B, H * W, C))
-        )
+        x_ffn = MultiLayerPerceptron(
+            layer_widths=(C * FFN_FACTOR,), activation_function=nn.gelu
+        )(x_in.reshape((B, H * W, C)))
         x_ffn = nn.Dense(C, param_dtype=DTYPE, name="ffn_out")(x_ffn)
         return x + x_ffn.reshape((B, H, W, C))
 

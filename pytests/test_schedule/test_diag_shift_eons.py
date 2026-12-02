@@ -32,7 +32,9 @@ def setup(ds, eons=((30, 20), (40,), (10, 10))):
 def values(schedule):
     funcs, info = schedule.get_diag_shift_schedule()
     periods = schedule.flat_setup()["epochs"]
-    return np.concatenate([[float(f(i)) for i in range(n)] for f, n in zip(funcs, periods)]), info
+    return np.concatenate(
+        [[float(f(i)) for i in range(n)] for f, n in zip(funcs, periods)]
+    ), info
 
 
 def test_stage_epochs():
@@ -50,7 +52,9 @@ def test_one_curve_per_eon():
     ds = ["sig(0.01,0.0001,20)", "lin(0.005,0.001)", "lin(0.002,0.002)"]
     s = Schedule(setup(ds), {"0": ()})
     v, info = values(s)
-    ref = np.concatenate([np.asarray(period_from_string(n, d)) for n, d in zip([50, 40, 20], ds)])
+    ref = np.concatenate(
+        [np.asarray(period_from_string(n, d)) for n, d in zip([50, 40, 20], ds)]
+    )
     assert v == pytest.approx(ref)
     # each eon restarts its curve
     assert v[50] == pytest.approx(0.005) and v[90] == pytest.approx(0.002)
@@ -64,12 +68,23 @@ def test_wrong_number_of_curves():
 
 def test_one_curve_per_period():
     # eon 0: floor 1e-3 at constant lr, then down to 1e-4 while lr decays; eon 1 one curve
-    ds = [["sig(0.01,0.001,10)", "exp(0.001,0.0001)"], "lin(0.005,0.001)", ["lin(0.002,0.002)"] * 2]
+    ds = [
+        ["sig(0.01,0.001,10)", "exp(0.001,0.0001)"],
+        "lin(0.005,0.001)",
+        ["lin(0.002,0.002)"] * 2,
+    ]
     v, info = values(Schedule(setup(ds), {"0": ()}))
-    ref = np.concatenate([np.asarray(period_from_string(n, d)) for n, d in
-                          zip([30, 20, 40, 10, 10], [ds[0][0], ds[0][1], ds[1], *ds[2]])])
+    ref = np.concatenate(
+        [
+            np.asarray(period_from_string(n, d))
+            for n, d in zip([30, 20, 40, 10, 10], [ds[0][0], ds[0][1], ds[1], *ds[2]])
+        ]
+    )
     assert v == pytest.approx(ref)
     assert v[30] == pytest.approx(0.001) and v[49] < 1.2e-4
     assert info[1].startswith("exp(") and info[2].startswith("lin(")
     with pytest.raises(ValueError):  # 1 curve for an eon with 2 periods
-        Schedule(setup([["lin(0.01,0.001)"], "lin(0.01,0.001)", "lin(0.01,0.001)"]), {"0": ()}).get_diag_shift_schedule()
+        Schedule(
+            setup([["lin(0.01,0.001)"], "lin(0.01,0.001)", "lin(0.01,0.001)"]),
+            {"0": ()},
+        ).get_diag_shift_schedule()

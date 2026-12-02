@@ -12,7 +12,6 @@ DTYPE = jnp.float64
 
 
 class ConvProjectionBlock(nn.Module):
-
     channels: int
     n_heads: int = 1
     kernel: tuple = (3, 3)
@@ -28,9 +27,9 @@ class ConvProjectionBlock(nn.Module):
         # x (B,H,W,Ch_in)
 
         B = x.shape[0]
-        assert (
-            self.channels % self.n_heads == 0
-        ), "Channels must be divisible by the number of heads"
+        assert self.channels % self.n_heads == 0, (
+            "Channels must be divisible by the number of heads"
+        )
         head_dim = self.channels // self.n_heads
 
         Q = DepthPointwiseConv(
@@ -168,7 +167,6 @@ class CvT(nn.Module):
 
         n_stages = len(self.n_CP_blocks)
         for i in range(n_stages):
-
             x = StageBlock(
                 n_CP_blocks=self.n_CP_blocks[i],
                 channels=self.channels[i],

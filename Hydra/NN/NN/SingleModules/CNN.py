@@ -71,7 +71,6 @@ class CNN(nn.Module):
 
         # Padding periódico manual
         for i in range(len(self.channels)):
-
             x = ConvBlock(
                 features=self.channels[i],
                 strides=self.strides[i],

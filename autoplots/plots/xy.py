@@ -55,7 +55,12 @@ def aggregate(g, agg):
         cols = {"y": ("y", agg), "yerr": ("y", "std")}
         if "ref" in g:
             cols["ref"] = ("ref", "mean")
-        return g.groupby("x", sort=False).agg(**cols).reset_index().assign(n=lambda p: n.loc[p.x].values)
+        return (
+            g.groupby("x", sort=False)
+            .agg(**cols)
+            .reset_index()
+            .assign(n=lambda p: n.loc[p.x].values)
+        )
     if agg != "best":
         raise ValueError(f"agg={agg}: use best, mean, median or all")
     p = g.loc[g.groupby("x", sort=False)["best"].idxmin()]
@@ -76,8 +81,15 @@ def fit(ax, p, kind, color, name):
     else:
         c, err = np.polyfit(x, y, deg, w=w), np.nan
     xs = np.linspace(0, x.max(), 200)
-    ax.plot(xs, np.polyval(c, xs), color=color, lw=1, ls="--", alpha=0.7,
-            label=f"fit: {c[-1]:.6g} ± {err:.2g}")
+    ax.plot(
+        xs,
+        np.polyval(c, xs),
+        color=color,
+        lw=1,
+        ls="--",
+        alpha=0.7,
+        label=f"fit: {c[-1]:.6g} ± {err:.2g}",
+    )
     print(f"[fit] {name}: y(x=0) = {c[-1]:.10g} ± {err:.3g}  ({len(x)} points, {kind})")
     return c[-1], err
 
@@ -87,10 +99,15 @@ def run(specs, sels):
     filled = [f for f in frames if len(f)]
     categorical = not all(pd.api.types.is_numeric_dtype(f["x"]) for f in filled)
     cats = ordered(pd.concat([f["x"] for f in filled])) if categorical else None
-    cvals = ordered(pd.concat([f["col"] for f in filled if "col" in f])) if any("col" in f for f in filled) else [None]
+    cvals = (
+        ordered(pd.concat([f["col"] for f in filled if "col" in f]))
+        if any("col" in f for f in filled)
+        else [None]
+    )
 
-    fig, axes = plt.subplots(1, len(cvals), squeeze=False, sharey=True,
-                             figsize=(5.5 * len(cvals) + 1, 4.2))
+    fig, axes = plt.subplots(
+        1, len(cvals), squeeze=False, sharey=True, figsize=(5.5 * len(cvals) + 1, 4.2)
+    )
     axes = axes[0]
     cycle = plt.rcParams["axes.prop_cycle"].by_key()["color"]
     colors, rows = {}, []
@@ -112,25 +129,62 @@ def run(specs, sels):
                 p = aggregate(f[m], agg)
                 p["xpos"] = p["x"].map(cats.index) if categorical else p["x"]
                 p = p.sort_values("xpos")
-                name = " ".join(s for s in (tag if multi else "",
-                                            f"{spec['hue']}={hval}" if hval is not None else "") if s) or spec["y"]
-                color = colors.setdefault(hval if hval is not None else ("set", i), cycle[len(colors) % len(cycle)])
+                name = (
+                    " ".join(
+                        s
+                        for s in (
+                            tag if multi else "",
+                            f"{spec['hue']}={hval}" if hval is not None else "",
+                        )
+                        if s
+                    )
+                    or spec["y"]
+                )
+                color = colors.setdefault(
+                    hval if hval is not None else ("set", i),
+                    cycle[len(colors) % len(cycle)],
+                )
                 ax = axes[cvals.index(cval)]
-                kw = dict(color=color, ls="none" if agg == "all" else STYLES[i % 4],
-                          marker=MARKERS[i % 5], label=name)
+                kw = dict(
+                    color=color,
+                    ls="none" if agg == "all" else STYLES[i % 4],
+                    marker=MARKERS[i % 5],
+                    label=name,
+                )
                 if "yerr" in p and p["yerr"].notna().any():
                     ax.errorbar(p["xpos"], p["y"], yerr=p["yerr"], capsize=2, **kw)
                 else:
                     ax.plot(p["xpos"], p["y"], **kw)
                 if "ref" in p:
-                    ax.plot(p["xpos"], p["ref"], color=color, ls=(0, (1, 1)), marker="x", lw=1,
-                            label=f"{name} {spec['ref']}")
+                    ax.plot(
+                        p["xpos"],
+                        p["ref"],
+                        color=color,
+                        ls=(0, (1, 1)),
+                        marker="x",
+                        lw=1,
+                        label=f"{name} {spec['ref']}",
+                    )
                 out = p.drop(columns=["xpos", "best"]).assign(curve=name, col=cval)
                 if spec.get("fit") and not categorical:
                     res = fit(ax, p, spec["fit"], color, name)
                     if res:
-                        out = pd.concat([out, pd.DataFrame([dict(curve=f"{name} fit x=0", col=cval,
-                                                                 x=0.0, y=res[0], yerr=res[1])])])
+                        out = pd.concat(
+                            [
+                                out,
+                                pd.DataFrame(
+                                    [
+                                        dict(
+                                            curve=f"{name} fit x=0",
+                                            col=cval,
+                                            x=0.0,
+                                            y=res[0],
+                                            yerr=res[1],
+                                        )
+                                    ]
+                                ),
+                            ]
+                        )
                 rows.append(out)
 
     s0 = specs[0]
@@ -139,7 +193,11 @@ def run(specs, sels):
             ax.set_title(f"{s0['col']} = {cval}")
         ax.set_xlabel(label(s0["x"]))
         if categorical:
-            ax.set_xticks(range(len(cats)), [str(c) for c in cats], rotation=45 if len(cats) > 6 else 0)
+            ax.set_xticks(
+                range(len(cats)),
+                [str(c) for c in cats],
+                rotation=45 if len(cats) > 6 else 0,
+            )
         if s0.get("logx"):
             ax.set_xscale("log")
         if s0.get("logy"):
@@ -148,7 +206,10 @@ def run(specs, sels):
             ax.set_xlim(*map(float, s0["xlim"].split(",")))
         if s0.get("ylim"):
             ax.set_ylim(*map(float, s0["ylim"].split(",")))
-        if ax.get_legend_handles_labels()[0] and len(ax.get_legend_handles_labels()[0]) <= 20:
+        if (
+            ax.get_legend_handles_labels()[0]
+            and len(ax.get_legend_handles_labels()[0]) <= 20
+        ):
             ax.legend()
     axes[0].set_ylabel(" / ".join(dict.fromkeys(label(s["y"]) for s in specs)))
     fig.tight_layout()

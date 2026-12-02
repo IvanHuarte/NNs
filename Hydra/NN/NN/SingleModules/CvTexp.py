@@ -11,7 +11,6 @@ DTYPE = jnp.float64
 
 
 class ConvMultiheadAttentionHead(nn.Module):
-
     channels: int
     n_heads_per_kernel: tuple = (1,)
     kernel: tuple[tuple[int, int], ...] = ((3, 3),)
@@ -21,9 +20,9 @@ class ConvMultiheadAttentionHead(nn.Module):
 
         total_heads = sum(self.n_heads_per_kernel)
 
-        assert (
-            self.channels % total_heads == 0
-        ), "Channels must be divisible by the number of total heads"
+        assert self.channels % total_heads == 0, (
+            "Channels must be divisible by the number of total heads"
+        )
 
         W_q, W_k, W_v = [], [], []
         norm_factor = []
@@ -31,7 +30,6 @@ class ConvMultiheadAttentionHead(nn.Module):
         for i, kernel in enumerate(self.kernel):
             head_dim = self.channels // total_heads
             for _ in range(self.n_heads_per_kernel[i]):
-
                 norm_factor.append(1.0)
 
                 W_q.append(DepthPointwiseConv(head_dim, kernel=kernel, strides=(1, 1)))
@@ -81,7 +79,6 @@ class ConvMultiheadAttentionHead(nn.Module):
 
 
 class ConvProjectionBlock(nn.Module):
-
     channels: int
     n_heads_per_kernel: tuple = (1,)
     kernel: tuple[tuple[int, int], ...] = ((3, 3),)
@@ -230,7 +227,6 @@ class CvTexp(nn.Module):
 
         n_stages = len(self.n_CP_blocks)
         for i in range(n_stages):
-
             x = StageBlock(
                 n_CP_blocks=self.n_CP_blocks[i],
                 channels=self.channels[i],

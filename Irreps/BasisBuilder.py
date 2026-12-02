@@ -6,6 +6,7 @@ import netket as nk
 from Irreps.SymmBuilder import SymmGroup
 from Irreps.utils import _all_idx_combinations
 
+
 class DenseBasisBuilder:
     def __init__(self, symm_group, all_states):
         pass
@@ -25,7 +26,7 @@ class DenseBasisBuilder:
             perm_idx = jnp.nonzero(perm_idx == 0)[0]
             permutations.append(jax.nn.one_hot(perm_idx, all_states.shape[0]).squeeze())
         return jnp.asarray(permutations).T
-    
+
 
 class OrbitDiagonalizer:
     def __init__(self, symm_group: SymmGroup, hilbert: nk.hilbert):
@@ -38,13 +39,20 @@ class OrbitDiagonalizer:
         self.generators = self.get_idx_generators(symm_group.group, hilbert)
 
         print("Computing group orbits...")
-        self.group_orbits = self.get_group_orbits(self.generators, hilbert.n_states, self.g_dimensions)
+        self.group_orbits = self.get_group_orbits(
+            self.generators, hilbert.n_states, self.g_dimensions
+        )
 
     def group_character(self, group):
         character = [symm.character for symm in group]
-        def nruter(q,n):
-            return jnp.array([char(q_i, n_i) for char, q_i, n_i in zip(character, q, n)], dtype=jnp.complex128).prod()
-        return nruter        
+
+        def nruter(q, n):
+            return jnp.array(
+                [char(q_i, n_i) for char, q_i, n_i in zip(character, q, n)],
+                dtype=jnp.complex128,
+            ).prod()
+
+        return nruter
 
     def get_idx_generators(self, group, hilbert):
 
@@ -56,7 +64,7 @@ class OrbitDiagonalizer:
             generators.append(generator)
 
         return generators
-    
+
     def power_generator(self, gen, idx, power):
         for _ in range(power):
             idx = int(gen[idx])
@@ -82,7 +90,7 @@ class OrbitDiagonalizer:
 
             orbits.append(tuple(orbit))
         return orbits
-    
+
     def build_irrep_basis(self, q_vector):
 
         q_basis = []
@@ -92,16 +100,12 @@ class OrbitDiagonalizer:
 
         for orbit in self.group_orbits:
             # print(f"Orbit: {orbit}")
-            stabilizer_ns = [
-                n_vector[k]
-                for k, j in enumerate(orbit)
-                if j == orbit[0] 
-            ]
+            stabilizer_ns = [n_vector[k] for k, j in enumerate(orbit) if j == orbit[0]]
 
             # Stabilizer control
             if stabilizer_ns:
                 # print(f"Stabilizer n_vector: {stabilizer_ns} ")
-                    
+
                 total = 0.0 + 0.0j
                 for n in stabilizer_ns:
                     total += self.g_characters(q_vector, n)
@@ -116,18 +120,16 @@ class OrbitDiagonalizer:
 
             state = {}
             for k, j in enumerate(orbit):
-                n = n_vector[k]               
+                n = n_vector[k]
                 state[j] = self.g_characters(q_vector, n)
 
-            
-            norm = jnp.sqrt(sum(jnp.abs(c)**2 for c in state.values()))
+            norm = jnp.sqrt(sum(jnp.abs(c) ** 2 for c in state.values()))
             for j in state:
                 state[j] /= norm
 
             q_basis.append(state)
 
         return q_basis
-    
 
     def apply_H_to_basis_index(self, H, j):
         # índice → configuración
@@ -143,8 +145,6 @@ class OrbitDiagonalizer:
 
         return out
 
-
-
     def apply_local_operator(self, H, state):
         """
         state: dict {hilbert_index: amplitude}
@@ -158,17 +158,12 @@ class OrbitDiagonalizer:
 
         return out
 
-
-
     def build_H_q_sparse(self, H, basis_q):
         dim_q = len(basis_q)
         H_q = jnp.zeros((dim_q, dim_q), dtype=jnp.complex128)
 
         # Precomputamos H |ψ_j⟩ en forma dispersa
-        Hpsi = [
-            self.apply_local_operator(H, state_j)
-            for state_j in basis_q
-        ]
+        Hpsi = [self.apply_local_operator(H, state_j) for state_j in basis_q]
 
         for i, psi_i in enumerate(basis_q):
             for j, Hpsi_j in enumerate(Hpsi):
@@ -181,18 +176,21 @@ class OrbitDiagonalizer:
 
         return H_q
 
-
     def diagonalize_by_blocks(
         self,
-        hamiltonian, 
-        q_vectors: List[Tuple[int, ...]] | None = None, 
-        sanity_check=False
+        hamiltonian,
+        q_vectors: List[Tuple[int, ...]] | None = None,
+        sanity_check=False,
     ):
 
         eigvals = {}
         eigvecs = {}
-        
-        q_vectors = q_vectors if q_vectors is not None else _all_idx_combinations(self.g_dimensions)
+
+        q_vectors = (
+            q_vectors
+            if q_vectors is not None
+            else _all_idx_combinations(self.g_dimensions)
+        )
 
         basis = {}
         for q_vector in q_vectors:
@@ -215,10 +213,10 @@ class OrbitDiagonalizer:
             eigvecs[q_vector] = evecs
 
         return eigvals, eigvecs
-    
+
     def sanity_check(self, basis):
         # Sanity check
         # basis: list of {state index: coefficient} (build_irrep_basis)
         print(f"basis size: {len(basis)}")
         for state in basis:
-            assert jnp.allclose(sum(abs(c)**2 for c in state.values()), 1.0)
+            assert jnp.allclose(sum(abs(c) ** 2 for c in state.values()), 1.0)

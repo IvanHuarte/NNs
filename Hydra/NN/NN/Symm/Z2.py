@@ -48,7 +48,6 @@ class Z2SymmModulus(nn.Module):
 
 
 class Z2(nn.Module):
-
     Z2Wrap: nn.Module
     trivial_Z2: bool = True
     symm_modulus: bool = False

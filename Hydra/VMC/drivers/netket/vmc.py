@@ -8,7 +8,6 @@ from ...utils import solver_dict
 
 
 class VMC_netket(nk.driver.VMC):
-
     def __init__(
         self,
         hamiltonian: AbstractOperator,

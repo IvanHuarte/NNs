@@ -72,7 +72,9 @@ def test_transversal_modulus_marshall_finite():
     p = m.init(jax.random.PRNGKey(1), x)
     out = m.apply(p, x)
     assert jnp.all(jnp.isfinite(out))
-    ref = jnp.exp(RealNet().apply({"params": p["params"]["Trans_0"]}, x)) * Sign().apply({}, x)
+    ref = jnp.exp(
+        RealNet().apply({"params": p["params"]["Trans_0"]}, x)
+    ) * Sign().apply({}, x)
     np.testing.assert_allclose(jnp.exp(out).ravel(), ref.ravel())
 
 
@@ -92,7 +94,14 @@ def test_splittraining_cnnph_shape():
 
 def test_cnn_use_pooling():
     x = spins(4)
-    m = CNN(lattice_size=L, channels=(4,), strides=((1, 1),), use_pooling=True, pooling_strides=((1, 1),), final_architecture=(1,))
+    m = CNN(
+        lattice_size=L,
+        channels=(4,),
+        strides=((1, 1),),
+        use_pooling=True,
+        pooling_strides=((1, 1),),
+        final_architecture=(1,),
+    )
     p = m.init(jax.random.PRNGKey(1), x)
     assert m.apply(p, x).shape == (4, 1)
 
@@ -100,6 +109,8 @@ def test_cnn_use_pooling():
 @pytest.mark.parametrize("mask", ["Square", "Triangular"])
 def test_cnnliang_mask(mask):
     x = spins(4).reshape(-1, *L, 1)
-    m = CNNLiang(lattice_size=L, M1_channels=(6,), M2_channels=(6,), kernel=((3, 3),), mask=mask)
+    m = CNNLiang(
+        lattice_size=L, M1_channels=(6,), M2_channels=(6,), kernel=((3, 3),), mask=mask
+    )
     p = m.init(jax.random.PRNGKey(1), x)
     assert jnp.all(jnp.isfinite(m.apply(p, x)))

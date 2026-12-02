@@ -62,7 +62,7 @@ if not no_artifact:
     sim_uuid = artifact["metadata"]
 
     sim_label = labels_from_artifact(artifact, path_artifact).sim
-        
+
     # Reference state: irrep ground state if available, else the global one
     # ('x_ED' in older artifacts)
     arts = artifact["_artifacts"]
@@ -78,9 +78,7 @@ checkpoint_path = path_artifact if no_artifact else artifact["_artifacts"]["chec
 
 checkpointer = ocp.CheckpointManager(
     checkpoint_path,
-    {
-        "metrics": ocp.PyTreeCheckpointer()
-    },
+    {"metrics": ocp.PyTreeCheckpointer()},
 )
 
 write_folder = (
@@ -102,7 +100,6 @@ energy = []
 vscore = []
 
 for step, path in zip(steps, checkPath):
-
     metrics = checkpointer.restore(
         step,
         items={"metrics": None},
@@ -113,7 +110,6 @@ for step, path in zip(steps, checkPath):
     vscore.append(metrics["vscore"])
 
     if do_modphase:
-
         params_path = path + "/" + "parameters"
         sampler_path = path + "/" + "sampler_state"
         reload_vstate = load_vstate(

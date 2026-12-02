@@ -59,7 +59,9 @@ from netket.jax import logsumexp_cplx
 from ...toolbox import CDense
 
 DTYPE = jnp.float64  # switched by NN.precision.set_network_dtype
-REAL_NODE_EPS = 1e-20  # imaginary regulator of a real MPS amplitude, relative (see mps_chain)
+REAL_NODE_EPS = (
+    1e-20  # imaginary regulator of a real MPS amplitude, relative (see mps_chain)
+)
 
 
 def mps_chain(mats):
@@ -91,7 +93,9 @@ def mps_chain(mats):
         for j in range(1, W):
             pre.append(mm(pre[-1], a[j]))  # pre[j] = a_0 ... a_j
             suf.insert(0, mm(a[W - 1 - j], suf[0]))  # suf[0] = a_{W-1-j} ... a_{W-1}
-        R.append(jnp.stack([pre[-1]] + [mm(suf[c], pre[c - 1]) for c in range(1, W)], axis=1))
+        R.append(
+            jnp.stack([pre[-1]] + [mm(suf[c], pre[c - 1]) for c in range(1, W)], axis=1)
+        )
     # psi_c = Tr prod_i R[i][c], all offsets at once, rescaled after each row
     M, ls = rescale(R[0])  # (B, W, n, D, D)
     for i in range(1, H):
@@ -103,12 +107,18 @@ def mps_chain(mats):
         # (softmax weight 0 * 1/t = inf) when a term is exactly 0, while psi is finite: a real trace sitting at
         # float32 rounding of 0 did that in E01 (optimo.md section 8). The imaginary regulator, relative to the
         # sum of |terms|, keeps log psi and its gradient finite if the whole sum is 0; elsewhere it is ~1e-20.
-        c = (log_s[:, None] + ls).reshape(B, W * n)  # term scales, no gradient (stop_gradient in rescale)
+        c = (log_s[:, None] + ls).reshape(
+            B, W * n
+        )  # term scales, no gradient (stop_gradient in rescale)
         cmax = jnp.max(c, axis=1)
         t = tr.reshape(B, W * n) * jnp.exp(c - cmax[:, None])
         A, S = jnp.sum(t, axis=1), jnp.sum(jnp.abs(t), axis=1)
         return (cmax + jnp.log(A + 1j * REAL_NODE_EPS * S))[:, None]
-    log_psi = log_s[:, None] + ls + jnp.log(tr.astype(jnp.result_type(tr.dtype, jnp.complex64)))
+    log_psi = (
+        log_s[:, None]
+        + ls
+        + jnp.log(tr.astype(jnp.result_type(tr.dtype, jnp.complex64)))
+    )
     return logsumexp_cplx(log_psi.reshape(B, W * n), axis=1)[:, None]
 
 
@@ -132,18 +142,26 @@ class MPSHead(nn.Module):
     @nn.compact
     def __call__(self, x):
         if x.ndim != 4:
-            raise ValueError(f"MPSHead needs the feature grid (B, H, W, C), got shape {x.shape}")
+            raise ValueError(
+                f"MPSHead needs the feature grid (B, H, W, C), got shape {x.shape}"
+            )
         B, H, W, C = x.shape
         n, D = self.n_mps, self.bond_dim
         cdtype = jnp.complex64 if DTYPE == jnp.float32 else jnp.complex128
         eye = jnp.eye(D, dtype=cdtype)
 
         if self.init_type not in ("identity", "nilpotent"):
-            raise ValueError(f'MPSHead init_type={self.init_type!r}, expected "identity" or "nilpotent"')
+            raise ValueError(
+                f'MPSHead init_type={self.init_type!r}, expected "identity" or "nilpotent"'
+            )
         kernel_init = nn.initializers.normal(self.init_scale / np.sqrt(C))
         if self.init_type == "nilpotent":
-            mask = np.tile(np.triu(np.ones((D, D)), 1).ravel(), n)[:, None]  # (n*D*D, 1), over (C, n*D*D, 2)
-            kernel_init = lambda key, shape, dtype, f=kernel_init: (f(key, shape, dtype) * mask).astype(dtype)
+            mask = np.tile(np.triu(np.ones((D, D)), 1).ravel(), n)[
+                :, None
+            ]  # (n*D*D, 1), over (C, n*D*D, 2)
+            kernel_init = lambda key, shape, dtype, f=kernel_init: (
+                f(key, shape, dtype) * mask
+            ).astype(dtype)
 
         x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE)(x.astype(DTYPE))
         mats = CDense(n * D * D, param_dtype=DTYPE, kernel_init=kernel_init)(x)

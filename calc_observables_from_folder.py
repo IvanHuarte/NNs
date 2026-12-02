@@ -24,14 +24,12 @@ parent_folder = parent if parent.endswith("/") else parent + "/"
 
 files_list = []
 for root, dirs, files in os.walk(parent_folder):
-
     for file in files:
         files_list.append(os.path.join(root, file))
 
 files_list = [file for file in files_list if ".json" in file]
 
 for file in files_list:
-
     print(f"file --> {file}")
     # Load artifacts and simulation params
     with open(file, "r") as f:

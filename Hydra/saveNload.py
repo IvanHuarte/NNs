@@ -203,8 +203,8 @@ def load_vstate(artifact, params_path=None, sampler_path=None, tree_data=False):
         sampler_ok = jax.tree_util.tree_structure(
             sampler_state
         ) == jax.tree_util.tree_structure(vs.sampler_state)
-        print(f"Parameter structure{" " if params_ok else " DOESN'T "}fit")
-        print(f"Sampler State structure{" " if sampler_ok else " DOESN'T "}fit")
+        print(f"Parameter structure{' ' if params_ok else " DOESN'T "}fit")
+        print(f"Sampler State structure{' ' if sampler_ok else " DOESN'T "}fit")
 
     vs.parameters = parameters
     vs.sampler_state = sampler_state

@@ -169,7 +169,13 @@ HEAD_ABBR = {
     "SzaboOutput": "SzO",
 }
 # Flux modules (NN/NN/FluxModules): they route other modules
-FLUX_MODULES = ("Sequential", "Sequivariant", "SingleModule", "SplitTraining", "Transversal")
+FLUX_MODULES = (
+    "Sequential",
+    "Sequivariant",
+    "SingleModule",
+    "SplitTraining",
+    "Transversal",
+)
 
 
 def irrep_code(irrep, z2=None):
@@ -199,7 +205,11 @@ def _template_label(name, node, nested=False):
     module. Only class names: attributes (irrep, coset, sizes...) are left
     out. A nested flux with siblings is written in parentheses.
     """
-    children = [(k, v) for k, v in node.items() if isinstance(v, dict)] if isinstance(node, dict) else []
+    children = (
+        [(k, v) for k, v in node.items() if isinstance(v, dict)]
+        if isinstance(node, dict)
+        else []
+    )
     if name not in FLUX_MODULES or not children:
         return name
     parts = [_template_label(k, v, nested=len(children) > 1) for k, v in children]
@@ -305,8 +315,8 @@ def get_string_from_nnsetup(tree, level=0):
 def model_folder(write_folder_sim, cm_name, nn_name, nn_evol_setup):
     """<write_folder_sim>/<CM>/<NN>_<template of the last stage>/"""
     last_stage = next(reversed(nn_evol_setup))
-    nn_label = nn_name + "_" + get_string_from_nnsetup(
-        nn_evol_setup[last_stage]["template"]
+    nn_label = (
+        nn_name + "_" + get_string_from_nnsetup(nn_evol_setup[last_stage]["template"])
     )
     return write_folder_sim + cm_name + "/" + nn_label + "/"
 
@@ -332,4 +342,3 @@ def make_run_paths(config, cm_name, nn_name, nn_evol_setup, size, sim_uuid=None)
         + f"/UUID_{sim_uuid}/"
     )
     return RunPaths(uuid=sim_uuid, write_folder=folder)
-

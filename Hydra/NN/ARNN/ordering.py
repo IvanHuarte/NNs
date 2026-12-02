@@ -59,8 +59,12 @@ def _gilbert(x, y, ax, ay, bx, by):
         yield from _gilbert(x, y, bx2, by2, ax2, ay2)
         yield from _gilbert(x + bx2, y + by2, ax, ay, bx - bx2, by - by2)
         yield from _gilbert(
-            x + (ax - dax) + (bx2 - dbx), y + (ay - day) + (by2 - dby),
-            -bx2, -by2, -(ax - ax2), -(ay - ay2),
+            x + (ax - dax) + (bx2 - dbx),
+            y + (ay - day) + (by2 - dby),
+            -bx2,
+            -by2,
+            -(ax - ax2),
+            -(ay - ay2),
         )
 
 
@@ -140,7 +144,9 @@ class UnitGrid:
         sites = np.empty((self.U, self.m), dtype=np.int32)
         for u in range(self.U):
             ur, uc = divmod(u, Wu)
-            sites[u] = [(ur * ty + a) * W + uc * tx + b for a in range(ty) for b in range(tx)]
+            sites[u] = [
+                (ur * ty + a) * W + uc * tx + b for a in range(ty) for b in range(tx)
+            ]
         self.sites = sites
         self.site_order = sites[self.order].reshape(-1)
         self.site_unit = np.empty(H * W, dtype=np.int32)
@@ -152,7 +158,9 @@ class UnitGrid:
         # outcome table: local index (0 = first local state, +1 for spins) of
         # every spin of the unit, big-endian (first spin = most significant)
         o = np.arange(self.K)[:, None]
-        self.bits = ((o >> (self.m - 1 - np.arange(self.m))[None, :]) & 1).astype(np.int32)
+        self.bits = ((o >> (self.m - 1 - np.arange(self.m))[None, :]) & 1).astype(
+            np.int32
+        )
 
     def site_rank(self):
         """(N,) rank of the unit of every site (inputs of a strict first layer)."""
@@ -183,7 +191,9 @@ def conv_rank_mask(in_rank, out_rank, kernel, strides=(1, 1), strict=False):
     kh, kw = kernel
     sh, sw = strides
     if (Hi // sh, Wi // sw) != (Ho, Wo):
-        raise ValueError(f"grids {in_rank.shape} -> {out_rank.shape} do not match strides {strides}")
+        raise ValueError(
+            f"grids {in_rank.shape} -> {out_rank.shape} do not match strides {strides}"
+        )
     lh, lw = (kh - 1) // 2, (kw - 1) // 2
     r = np.arange(Ho)[:, None, None, None]
     c = np.arange(Wo)[None, :, None, None]

@@ -5,7 +5,6 @@ from .cm import AnisotropicModel, HeisenbergXYZ, IsingGeneral, LongRangeModel
 
 
 class Oxalate:
-
     def __init__(self, size, couplings, spherical=True, field=[[], []], **kwargs):
 
         J, K, Gamma = self.parametrics(couplings, spherical)
@@ -25,16 +24,15 @@ class Oxalate:
         # Isotropic Heisemberg interaction
 
         for op in ["XX", "YY", "ZZ"]:
-
             self.cm.add_couplings_from_pairs(J, op, "NN", complementary=True)
 
     def parametrics(self, couplings, spherical):
 
         if spherical:
             assert len(couplings) == 3, "3 parameters expected (a, theta, phi)"
-            assert all(
-                [coup < 360 and coup >= 0 for coup in couplings[1:]]
-            ), "Angles must belong the interval [0,2*pi)"
+            assert all([coup < 360 and coup >= 0 for coup in couplings[1:]]), (
+                "Angles must belong the interval [0,2*pi)"
+            )
             a, theta, phi = couplings
 
             theta = np.radians(theta)
@@ -160,7 +158,6 @@ class SSMSquare:
         for u1, u2, c in lattice.order:
             if u2 % 2 == 0:
                 if u1 % 2 == 0:
-
                     for op in ["XX", "YY", "ZZ"]:
                         self.cm.add_coupling_term(
                             Jp,
@@ -170,7 +167,6 @@ class SSMSquare:
                         )
 
                 else:
-
                     for op in ["XX", "YY", "ZZ"]:
                         self.cm.add_coupling_term(
                             Jp,

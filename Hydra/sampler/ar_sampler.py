@@ -49,13 +49,19 @@ class ARSamplerState(SamplerState):
     def __init__(self, key, n_drawn=None, n_accepted=None):
         self.key = key
         self.n_drawn = jnp.zeros((), jnp.float64) if n_drawn is None else n_drawn
-        self.n_accepted = jnp.zeros((), jnp.float64) if n_accepted is None else n_accepted
+        self.n_accepted = (
+            jnp.zeros((), jnp.float64) if n_accepted is None else n_accepted
+        )
         super().__init__()
 
     @property
     def acceptance(self):
         """Acceptance of the rejection step in the last batch (1 without rejection)."""
-        return float(self.n_accepted / jnp.maximum(self.n_drawn, 1.0)) if self.n_drawn else 1.0
+        return (
+            float(self.n_accepted / jnp.maximum(self.n_drawn, 1.0))
+            if self.n_drawn
+            else 1.0
+        )
 
 
 class ARSampler(ARDirectSampler):
@@ -78,8 +84,12 @@ class ARSampler(ARDirectSampler):
             return f(x)
         return nkjax.apply_chunked(f, chunk_size=self.chunk_size)(x)
 
-    @partial(jax.jit, static_argnames=("model", "chain_length", "return_log_probabilities"))
-    def _sample_chain(self, model, variables, state, chain_length, return_log_probabilities=False):
+    @partial(
+        jax.jit, static_argnames=("model", "chain_length", "return_log_probabilities")
+    )
+    def _sample_chain(
+        self, model, variables, state, chain_length, return_log_probabilities=False
+    ):
         if "cache" in variables:
             variables, _ = flax.core.pop(variables, "cache")
         new_key, key_draw = jax.random.split(state.key)
@@ -101,12 +111,16 @@ class ARSampler(ARDirectSampler):
             def step(carry, u):
                 σ, key, log_prob = carry
                 key, sub = jax.random.split(key)
-                p = self._apply(model, variables, σ, "unit_conditional", index=u)  # (n, K)
+                p = self._apply(
+                    model, variables, σ, "unit_conditional", index=u
+                )  # (n, K)
                 o, po = nkjax.batch_choice(sub, outcomes, p, return_prob=True)
                 σ = σ.at[:, sites[u]].set(unit_spins[o])
                 return (σ, key, log_prob + jnp.log(po)), None
 
-            (σ, _, log_prob), _ = jax.lax.scan(step, (σ, key_scan, jnp.zeros((n,))), order)
+            (σ, _, log_prob), _ = jax.lax.scan(
+                step, (σ, key_scan, jnp.zeros((n,))), order
+            )
             σ = model.apply(variables, σ, key=key_post, method="postprocess_samples")
             return σ, log_prob
 
@@ -115,6 +129,7 @@ class ARSampler(ARDirectSampler):
         if not self.rejection:
             σ, log_prob = draw(key_draw)
         else:
+
             def body(carry):
                 buf, lbuf, filled, key, drawn, accepted = carry
                 key, k_draw, k_acc = jax.random.split(key, 3)
@@ -125,13 +140,24 @@ class ARSampler(ARDirectSampler):
                 pos = jnp.where(acc & (pos < n), pos, n)  # n: dropped
                 buf = buf.at[pos].set(cand, mode="drop")
                 lbuf = lbuf.at[pos].set(lc, mode="drop")
-                filled = jnp.minimum(filled + acc.sum().astype(filled.dtype), n).astype(filled.dtype)
+                filled = jnp.minimum(filled + acc.sum().astype(filled.dtype), n).astype(
+                    filled.dtype
+                )
                 return buf, lbuf, filled, key, drawn + n, accepted + acc.sum()
 
             buf = jnp.zeros((n, self.hilbert.size), dtype=self.dtype)
             zero = jnp.zeros((), jnp.float64)
-            init = (buf, jnp.zeros((n,)), jnp.zeros((), jnp.int32), key_draw, zero, zero)
-            σ, log_prob, _, _, n_drawn, n_accepted = jax.lax.while_loop(lambda c: c[2] < n, body, init)
+            init = (
+                buf,
+                jnp.zeros((n,)),
+                jnp.zeros((), jnp.int32),
+                key_draw,
+                zero,
+                zero,
+            )
+            σ, log_prob, _, _, n_drawn, n_accepted = jax.lax.while_loop(
+                lambda c: c[2] < n, body, init
+            )
 
         σ = σ.reshape((self.n_batches, chain_length, self.hilbert.size))
         new_state = state.replace(key=new_key, n_drawn=n_drawn, n_accepted=n_accepted)

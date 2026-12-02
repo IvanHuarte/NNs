@@ -70,7 +70,9 @@ def sector_counts(hilbert, N):
     if hilbert is None or not getattr(hilbert, "constrained", False):
         return None
     c = hilbert.constraint
-    if not isinstance(c, SumConstraint) or not np.allclose(np.asarray(hilbert.local_states), [1, -1]):
+    if not isinstance(c, SumConstraint) or not np.allclose(
+        np.asarray(hilbert.local_states), [1, -1]
+    ):
         raise ValueError(
             f"AR modules only support spin-1/2 with a total Sz constraint, got {hilbert}"
         )
@@ -133,10 +135,17 @@ class ARModule(nn.Module):
         h = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name=f"{name}_norm")(f)
         for i in range(self.head_layers):
             h = nn.gelu(
-                nn.Dense(f.shape[-1], dtype=DTYPE, param_dtype=DTYPE, name=f"{name}_{i}")(h)
+                nn.Dense(
+                    f.shape[-1], dtype=DTYPE, param_dtype=DTYPE, name=f"{name}_{i}"
+                )(h)
             )
-        return nn.Dense(K, dtype=DTYPE, param_dtype=DTYPE, kernel_init=kernel_init,
-                        name=f"{name}_out")(h)
+        return nn.Dense(
+            K,
+            dtype=DTYPE,
+            param_dtype=DTYPE,
+            kernel_init=kernel_init,
+            name=f"{name}_out",
+        )(h)
 
     @nn.compact
     def _forward(self, x, causal=True):
@@ -152,9 +161,13 @@ class ARModule(nn.Module):
             logits = self._unit_head(f, g.K, "logits", nn.initializers.zeros)
             cph = None
             if self.phase in ("conditional", "both"):
-                cph = self._unit_head(f, g.K, "cond_phase", nn.initializers.normal(0.01))
+                cph = self._unit_head(
+                    f, g.K, "cond_phase", nn.initializers.normal(0.01)
+                )
             return logits, cph
-        ab = self._unit_head(f, 2, "full_phase", nn.initializers.normal(0.01))  # (B, U, 2)
+        ab = self._unit_head(
+            f, 2, "full_phase", nn.initializers.normal(0.01)
+        )  # (B, U, 2)
         z = (ab[..., 0] + 1j * ab[..., 1]).astype(jnp.complex128)
         if self.phase != "full_pooled":
             return jnp.angle(z + 1e-30).sum(axis=1)
@@ -197,8 +210,10 @@ class ARModule(nn.Module):
     def log_unit_probs(self, x):
         """Normalized log p(u | <u) (B, U, K) and the conditional phases (or None)."""
         if not self.normalize:
-            raise ValueError(f"{type(self).__name__}(normalize=False) is an unnormalized ansatz: "
-                             "it has no conditionals to sample from, use an MCMC sampler")
+            raise ValueError(
+                f"{type(self).__name__}(normalize=False) is an unnormalized ansatz: "
+                "it has no conditionals to sample from, use an MCMC sampler"
+            )
         logits, cph, allowed = self._unit_logits(x)
         if allowed is not None:
             logits = jnp.where(allowed, logits, jnp.asarray(NEG, logits.dtype))
@@ -214,7 +229,9 @@ class ARModule(nn.Module):
         if self.normalize:
             logp, cph = self.log_unit_probs(x)
         else:
-            logp, cph, _ = self._unit_logits(x)  # an MCMC sampler stays inside the Sz sector
+            logp, cph, _ = self._unit_logits(
+                x
+            )  # an MCMC sampler stays inside the Sz sector
         o = self._outcomes(x, g)[..., None]
         log_psi = 0.5 * jnp.take_along_axis(logp, o, -1)[..., 0].sum(-1)
         phase = jnp.zeros_like(log_psi)
@@ -222,7 +239,9 @@ class ARModule(nn.Module):
             phase = phase + jnp.take_along_axis(cph, o, -1)[..., 0].sum(-1)
         if self.phase in FULL_PHASES:
             H, W = self.lattice_size
-            phase = phase + self._forward(x.reshape(-1, H, W).astype(DTYPE), False).astype(phase.dtype)
+            phase = phase + self._forward(
+                x.reshape(-1, H, W).astype(DTYPE), False
+            ).astype(phase.dtype)
         return log_psi.astype(jnp.complex128) + 1j * phase.astype(jnp.complex128)
 
     def log_mixture(self, x):
@@ -271,7 +290,10 @@ class ARModule(nn.Module):
                 match = jnp.all(bits[None, None, :, :j] == l[:, :, None, :j], axis=-1)
             lz = jax.nn.logsumexp(jnp.where(match, logp, neg), axis=-1)
             lv = [
-                jax.nn.logsumexp(jnp.where(match & (bits[:, j] == v), logp, neg), axis=-1) - lz
+                jax.nn.logsumexp(
+                    jnp.where(match & (bits[:, j] == v), logp, neg), axis=-1
+                )
+                - lz
                 for v in (0, 1)
             ]
             cond.append(jnp.stack(lv, axis=-1))  # (B, U, 2)

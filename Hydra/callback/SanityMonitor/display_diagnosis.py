@@ -19,12 +19,20 @@ import shutil
 ICON = {"ok": "🟢", "info": "🔵", "warn": "🟡", "error": "🔴"}
 TAG = {"ok": "[ OK ]", "info": "[INFO]", "warn": "[WARN]", "error": "[FAIL]"}
 COLOR = {"ok": "green", "info": "cyan", "warn": "yellow", "error": "red"}
-SHOWN = {1: {"error"}, 2: {"warn", "error"}, 3: {"ok", "info", "warn", "error"},
-         4: {"ok", "info", "warn", "error"}}
+SHOWN = {
+    1: {"error"},
+    2: {"warn", "error"},
+    3: {"ok", "info", "warn", "error"},
+    4: {"ok", "info", "warn", "error"},
+}
 TITLES = {
-    "energy": "Energía", "sampling": "Muestreo", "optimization": "Optimización",
-    "gradients": "Derivadas logarítmicas y NTK", "wavefunction": "Función de onda",
-    "local_energy": "Energías locales", "magnetization": "Magnetización",
+    "energy": "Energía",
+    "sampling": "Muestreo",
+    "optimization": "Optimización",
+    "gradients": "Derivadas logarítmicas y NTK",
+    "wavefunction": "Función de onda",
+    "local_energy": "Energías locales",
+    "magnetization": "Magnetización",
 }
 
 MODULE_COLS = [  # (key, header, format)
@@ -81,14 +89,30 @@ def display_diagnosis_simple(diagnosis, verbose=3, step=None):
     for cat, d in _visible(diagnosis, verbose).items():
         lines.append(f"-- {TITLES.get(cat, cat)}")
         for c in d["checks"]:
-            msg = c["message"] if (verbose == 4 or c["status"] in ("warn", "error")) else ""
-            lines.append(f"  {TAG[c['status']]} {c['name']:<30s} {c['value']:<28s} {msg}".rstrip())
+            msg = (
+                c["message"]
+                if (verbose == 4 or c["status"] in ("warn", "error"))
+                else ""
+            )
+            lines.append(
+                f"  {TAG[c['status']]} {c['name']:<30s} {c['value']:<28s} {msg}".rstrip()
+            )
         if verbose == 4 and d.get("modules"):
             cols = _module_columns(d["modules"])
-            widths = [max(len(h), *(len(_cell(r, k, f)) for r in d["modules"])) for k, h, f in cols]
-            lines.append("    " + "  ".join(h.ljust(w) for (_, h, _), w in zip(cols, widths)))
+            widths = [
+                max(len(h), *(len(_cell(r, k, f)) for r in d["modules"]))
+                for k, h, f in cols
+            ]
+            lines.append(
+                "    " + "  ".join(h.ljust(w) for (_, h, _), w in zip(cols, widths))
+            )
             for r in d["modules"]:
-                lines.append("    " + "  ".join(_cell(r, k, f).ljust(w) for (k, _, f), w in zip(cols, widths)))
+                lines.append(
+                    "    "
+                    + "  ".join(
+                        _cell(r, k, f).ljust(w) for (k, _, f), w in zip(cols, widths)
+                    )
+                )
     lines.append("=" * 78)
     print("\n".join(lines), flush=True)
 
@@ -117,9 +141,17 @@ def display_diagnosis_sanity_monitor(diagnosis, verbose=3, step=None):
         t.add_column("valor", ratio=2)
         t.add_column("comentario", style="dim", ratio=4)
         for c in d["checks"]:
-            msg = c["message"] if (verbose == 4 or c["status"] in ("warn", "error")) else ""
-            t.add_row(ICON[c["status"]], escape(c["name"]),
-                      f"[{COLOR[c['status']]}]{escape(c['value'])}[/]", escape(msg))
+            msg = (
+                c["message"]
+                if (verbose == 4 or c["status"] in ("warn", "error"))
+                else ""
+            )
+            t.add_row(
+                ICON[c["status"]],
+                escape(c["name"]),
+                f"[{COLOR[c['status']]}]{escape(c['value'])}[/]",
+                escape(msg),
+            )
         items = [t]
         if verbose == 4 and d.get("modules"):
             cols = _module_columns(d["modules"])
@@ -129,9 +161,20 @@ def display_diagnosis_sanity_monitor(diagnosis, verbose=3, step=None):
             for r in d["modules"]:
                 mt.add_row(*(escape(_cell(r, k, f)) for k, _, f in cols))
             items.append(mt)
-        parts.append(Panel(Group(*items), title=f"[bold]{TITLES.get(cat, cat)}", title_align="left",
-                           border_style="steel_blue3"))
+        parts.append(
+            Panel(
+                Group(*items),
+                title=f"[bold]{TITLES.get(cat, cat)}",
+                title_align="left",
+                border_style="steel_blue3",
+            )
+        )
     title = f"🔬 SANITY MONITOR{'' if step is None else f'  ·  step {step}'}"
-    console.print(Panel(Group(*parts) if parts else "", title=title,
-                        subtitle=f"{ICON[ov['status']]} {escape(ov['message'])}",
-                        border_style=COLOR[ov["status"]]))
+    console.print(
+        Panel(
+            Group(*parts) if parts else "",
+            title=title,
+            subtitle=f"{ICON[ov['status']]} {escape(ov['message'])}",
+            border_style=COLOR[ov["status"]],
+        )
+    )

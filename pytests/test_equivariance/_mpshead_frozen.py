@@ -72,7 +72,9 @@ class MPSHead(nn.Module):
     @nn.compact
     def __call__(self, x):
         if x.ndim != 4:
-            raise ValueError(f"MPSHead needs the feature grid (B, H, W, C), got shape {x.shape}")
+            raise ValueError(
+                f"MPSHead needs the feature grid (B, H, W, C), got shape {x.shape}"
+            )
         B, H, W, C = x.shape
         n, D = self.n_mps, self.bond_dim
         cdtype = jnp.complex64 if DTYPE == jnp.float32 else jnp.complex128
@@ -106,12 +108,20 @@ class MPSHead(nn.Module):
             pre, suf = [a[0]], [a[-1]]
             for j in range(1, W):
                 pre.append(mm(pre[-1], a[j]))  # pre[j] = a_0 ... a_j
-                suf.insert(0, mm(a[W - 1 - j], suf[0]))  # suf[0] = a_{W-1-j} ... a_{W-1}
-            R.append(jnp.stack([pre[-1]] + [mm(suf[c], pre[c - 1]) for c in range(1, W)], axis=1))
+                suf.insert(
+                    0, mm(a[W - 1 - j], suf[0])
+                )  # suf[0] = a_{W-1-j} ... a_{W-1}
+            R.append(
+                jnp.stack(
+                    [pre[-1]] + [mm(suf[c], pre[c - 1]) for c in range(1, W)], axis=1
+                )
+            )
         # psi_c = Tr prod_i R[i][c], all offsets at once, rescaled after each row
         M, ls = rescale(R[0])  # (B, W, n, D, D)
         for i in range(1, H):
             M, ds = rescale(mm(M, R[i]))
             ls = ls + ds
-        log_psi = log_s[:, None] + ls + jnp.log(jnp.trace(M, axis1=-2, axis2=-1))  # (B, W, n)
+        log_psi = (
+            log_s[:, None] + ls + jnp.log(jnp.trace(M, axis1=-2, axis2=-1))
+        )  # (B, W, n)
         return logsumexp_cplx(log_psi.reshape(B, W * n), axis=1)[:, None]

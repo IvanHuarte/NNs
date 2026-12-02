@@ -68,7 +68,9 @@ class Block:
 
 
 def _pad(block, left, width):
-    return Block([(" " * left + l).ljust(width) for l in block.lines], block.axis + left)
+    return Block(
+        [(" " * left + l).ljust(width) for l in block.lines], block.axis + left
+    )
 
 
 def box(text):
@@ -78,7 +80,11 @@ def box(text):
     top = "╔" + "═" * (w - 2) + "╗"
     bot = "╚" + "═" * (w - 2) + "╝"
     return Block(
-        [top[:c] + "╩" + top[c + 1 :], "║ " + text + " ║", bot[:c] + "╦" + bot[c + 1 :]],
+        [
+            top[:c] + "╩" + top[c + 1 :],
+            "║ " + text + " ║",
+            bot[:c] + "╦" + bot[c + 1 :],
+        ],
         c,
     )
 
@@ -275,7 +281,7 @@ class _Drawer:
             return stack([connector(label), stack(blocks)], connect=False)
 
         if module == "SingleModule":
-            (k, v), = children.items()
+            ((k, v),) = children.items()
             mode = attrs.get("mode")
             label = self.flux_label(module, path, SINGLE_MODES.get(mode, ""), is_root)
             return stack([connector(label), self.draw(v, path + [k])], connect=False)

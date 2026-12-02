@@ -37,8 +37,12 @@ def label(name):
 
 def git_version():
     try:
-        return subprocess.run(["git", "-C", str(ROOT), "describe", "--always", "--dirty"],
-                              capture_output=True, text=True, timeout=10).stdout.strip()
+        return subprocess.run(
+            ["git", "-C", str(ROOT), "describe", "--always", "--dirty"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        ).stdout.strip()
     except Exception:
         return "?"
 
@@ -52,7 +56,9 @@ def save(fig, data, base, fmt, cmd):
     base.parent.mkdir(parents=True, exist_ok=True)
     stamp = f"aplot {cmd} | git {git_version()}"
     key = {"png": "Description", "pdf": "Subject", "svg": "Description"}.get(fmt)
-    fig.savefig(f"{base}.{fmt}", bbox_inches="tight", metadata={key: stamp} if key else None)
+    fig.savefig(
+        f"{base}.{fmt}", bbox_inches="tight", metadata={key: stamp} if key else None
+    )
     if data is not None:
         with open(f"{base}.csv", "w") as f:
             f.write(f"# {stamp}\n")

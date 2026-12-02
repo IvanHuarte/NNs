@@ -42,4 +42,7 @@ def test_CNNLiangBlock_pooling_equivariant_subgroup():
     for dy in range(lattice_size[0]):
         for dx in range(0, lattice_size[1], 2):
             y = model.apply(params, jnp.roll(x0, (dy, dx), axis=(1, 2)))
-            assert jnp.allclose(jnp.roll(y0, (dy, dx), axis=(1, 2)), y, atol=atol), (dy, dx)
+            assert jnp.allclose(jnp.roll(y0, (dy, dx), axis=(1, 2)), y, atol=atol), (
+                dy,
+                dx,
+            )

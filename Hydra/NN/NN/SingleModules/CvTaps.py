@@ -72,9 +72,9 @@ def get_maxnorm_indices(x, strides):
 
     """
     _, H, W, _ = x.shape
-    assert (H % strides[0] == 0) & (
-        W % strides[1] == 0
-    ), f"`lattice_size` must be disible by `strides`. But they are {(H,W)} and {strides}"
+    assert (H % strides[0] == 0) & (W % strides[1] == 0), (
+        f"`lattice_size` must be disible by `strides`. But they are {(H, W)} and {strides}"
+    )
 
     poly_comp = polyphase_components(x, strides)
 
@@ -105,7 +105,6 @@ def APS_equivariance_adapter(x, strides, mode="vmap"):
 
 
 class ConvAPS(nn.Module):
-
     features: int
     kernel_size: tuple = (3, 3)
     strides: tuple = (1, 1)
@@ -214,7 +213,6 @@ class DepthPointwiseConv(nn.Module):
 
 
 class ConvProjectionBlock(nn.Module):
-
     channels: int
     n_heads: int = 1
     kernel: tuple = (3, 3)
@@ -228,9 +226,9 @@ class ConvProjectionBlock(nn.Module):
         # x (B,H,W,Ch_in)
 
         B = x.shape[0]
-        assert (
-            self.channels % self.n_heads == 0
-        ), "Channels must be divisible by the number of heads"
+        assert self.channels % self.n_heads == 0, (
+            "Channels must be divisible by the number of heads"
+        )
         head_dim = self.channels // self.n_heads
 
         Q = DepthPointwiseConv(
@@ -379,7 +377,6 @@ class CvTaps(nn.Module):
         n_stages = len(self.n_CP_blocks)
 
         for i in range(n_stages):
-
             x = CvTapsWorkerStage(
                 n_CP_blocks=self.n_CP_blocks[i],
                 channels=self.channels[i],

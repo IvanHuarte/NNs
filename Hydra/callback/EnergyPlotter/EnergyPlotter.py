@@ -31,11 +31,20 @@ import numpy as np
 
 
 def _interactive():
-    return matplotlib.get_backend().lower() not in ("agg", "pdf", "ps", "svg", "cairo", "template")
+    return matplotlib.get_backend().lower() not in (
+        "agg",
+        "pdf",
+        "ps",
+        "svg",
+        "cairo",
+        "template",
+    )
 
 
 class EnergyPlotter:
-    def __init__(self, N, setup=None, E_ref=None, E_global=None, out_path=None, title=""):
+    def __init__(
+        self, N, setup=None, E_ref=None, E_global=None, out_path=None, title=""
+    ):
         setup = setup or {}
         self.N = N
         self.E_ref, self.E_global = E_ref, E_global
@@ -68,21 +77,36 @@ class EnergyPlotter:
             plt.ion()
         self.fig, axs = plt.subplots(3, 1, figsize=(11, 8), sharex=True)
         self.ax_e, self.ax_v, self.ax_r = axs
-        (self.l_e,) = self.ax_e.plot([], [], ".", ms=2, color="tab:blue", alpha=0.35, label="E (paso)")
-        (self.l_em,) = self.ax_e.plot([], [], "-", lw=1.6, color="tab:blue", label=f"media {self.window}")
-        (self.l_best,) = self.ax_e.plot([], [], "*", ms=10, color="gold", mec="k", label="mejor media")
+        (self.l_e,) = self.ax_e.plot(
+            [], [], ".", ms=2, color="tab:blue", alpha=0.35, label="E (paso)"
+        )
+        (self.l_em,) = self.ax_e.plot(
+            [], [], "-", lw=1.6, color="tab:blue", label=f"media {self.window}"
+        )
+        (self.l_best,) = self.ax_e.plot(
+            [], [], "*", ms=10, color="gold", mec="k", label="mejor media"
+        )
         if self.E_ref is not None:
-            self.ax_e.axhline(self.E_ref, color="tab:green", lw=1.2, label="ED (sector)")
+            self.ax_e.axhline(
+                self.E_ref, color="tab:green", lw=1.2, label="ED (sector)"
+            )
         if self.E_global is not None and self.E_global != self.E_ref:
-            self.ax_e.axhline(self.E_global, color="tab:green", ls="--", lw=1, label="ED (global)")
+            self.ax_e.axhline(
+                self.E_global, color="tab:green", ls="--", lw=1, label="ED (global)"
+            )
         (self.l_v,) = self.ax_v.plot([], [], "-", lw=0.8, color="tab:purple")
         (self.l_r,) = self.ax_r.plot([], [], "-", lw=1.0, color="tab:red")
         self.ax_e.set_ylabel("Energía")
         self.ax_v.set_ylabel("V-score")
         self.ax_v.set_yscale("log")
-        self.ax_r.set_ylabel("Error relativo" if self.E_ref is not None else "σ(E) paso")
+        self.ax_r.set_ylabel(
+            "Error relativo" if self.E_ref is not None else "σ(E) paso"
+        )
         self.ax_r.set_yscale("log")
-        for ax in (self.ax_v, self.ax_r):  # empty log axes (no ED line) break tight_layout
+        for ax in (
+            self.ax_v,
+            self.ax_r,
+        ):  # empty log axes (no ED line) break tight_layout
             ax.set_ylim(1e-6, 1)
         self.ax_r.set_xlabel("paso")
         for ax in (self.ax_e, self.ax_v, self.ax_r):
@@ -103,7 +127,7 @@ class EnergyPlotter:
             w = min(self.window, seg.size)
             c = np.cumsum(np.insert(seg, 0, 0.0))
             o = np.empty_like(seg)
-            o[w - 1:] = (c[w:] - c[:-w]) / w
+            o[w - 1 :] = (c[w:] - c[:-w]) / w
             o[: w - 1] = c[1:w] / np.arange(1, w)
             out[a:b] = o
         return out
@@ -178,8 +202,10 @@ class EnergyPlotter:
             if y.size:  # log axes: limits from the positive data only
                 ax.set_ylim(y.min() / 1.5, y.max() * 1.5)
         self.ax_e.set_xlim(0, max(n, 2))
-        self.ax_e.set_title(f"paso {n - 1}   E = {Em[-1]:.5f}   mejor media = {Em[ib]:.5f} (paso {ib})",
-                            fontsize=9)
+        self.ax_e.set_title(
+            f"paso {n - 1}   E = {Em[-1]:.5f}   mejor media = {Em[ib]:.5f} (paso {ib})",
+            fontsize=9,
+        )
         if self.interactive:
             self.fig.canvas.draw_idle()
             self.fig.canvas.flush_events()

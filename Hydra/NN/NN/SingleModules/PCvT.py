@@ -101,7 +101,12 @@ class RelPosAttention(nn.Module):
             raise ValueError(f"PCvT: channels={C} not divisible by n_heads={h}")
         d = C // h
         dense = lambda name, init=nn.linear.default_kernel_init, bias=False: nn.Dense(
-            C, use_bias=bias, dtype=DTYPE, param_dtype=DTYPE, kernel_init=init, name=name
+            C,
+            use_bias=bias,
+            dtype=DTYPE,
+            param_dtype=DTYPE,
+            kernel_init=init,
+            name=name,
         )
 
         # local context (CvT3: one depthwise conv per projection; here shared)
@@ -119,7 +124,9 @@ class RelPosAttention(nn.Module):
             k = k / jnp.sqrt(jnp.sum(k * k, axis=-1, keepdims=True) + 1e-6)
             log_tau = self.param("log_tau", nn.initializers.zeros_init(), (h,), DTYPE)
             tau = jnp.exp(jnp.minimum(log_tau, math.log(self.tau_max)))
-            logits = logits + tau[None, :, None, None] * jnp.einsum("bihd,bjhd->bhij", q, k)
+            logits = logits + tau[None, :, None, None] * jnp.einsum(
+                "bihd,bjhd->bhij", q, k
+            )
         attn = nn.softmax(logits, axis=-1)
 
         if self.signed:
@@ -157,9 +164,9 @@ class PCvTBlock(nn.Module):
             name="attn",
         )(norm("norm_attn")(x))
 
-        y = nn.Dense(C * self.ffn_factor, dtype=DTYPE, param_dtype=DTYPE, name="ffn_in")(
-            norm("norm_ffn")(x)
-        )
+        y = nn.Dense(
+            C * self.ffn_factor, dtype=DTYPE, param_dtype=DTYPE, name="ffn_in"
+        )(norm("norm_ffn")(x))
         y = ACTIVATIONS[self.ffn_act](y)
         y = nn.Dense(
             C, dtype=DTYPE, param_dtype=DTYPE, kernel_init=small_init(), name="ffn_out"
@@ -201,7 +208,9 @@ class PCvT(nn.Module):
 
         for i in range(n_stages):
             if i > 0:
-                x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name=f"norm_stage{i}")(x)
+                x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name=f"norm_stage{i}")(
+                    x
+                )
             x = nn.Conv(
                 features=self.channels[i],
                 kernel_size=tuple(self.kernel[i]),
@@ -245,7 +254,9 @@ class SiteHead(nn.Module):
     @nn.compact
     def __call__(self, x: jt.ArrayLike) -> jt.ArrayLike:
         x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE)(x.astype(DTYPE))
-        x = nn.gelu(nn.Dense(self.d_model, dtype=DTYPE, param_dtype=DTYPE, name="hidden")(x))
+        x = nn.gelu(
+            nn.Dense(self.d_model, dtype=DTYPE, param_dtype=DTYPE, name="hidden")(x)
+        )
         n_out = 2 if self.pooled else 1
         re = nn.Dense(
             n_out, dtype=DTYPE, param_dtype=DTYPE, kernel_init=small_init(), name="real"

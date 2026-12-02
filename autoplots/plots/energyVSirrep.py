@@ -35,7 +35,6 @@ def energyVSirrep(
     irreps = []
 
     for irrep, artifact_path in artifact_paths.items():
-
         with open(artifact_path[0], "r") as f:
             artifact = json.load(f)
 

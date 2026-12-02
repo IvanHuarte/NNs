@@ -9,12 +9,14 @@ def _all_idx_combinations(N: List):
     for idx in product(*(range(d) for d in N)):
         yield idx
 
+
 def estimate_dim_q(projector, D, n_vecs=500):
     acc = 0.0
     for _ in range(n_vecs):
         v = np.random.choice([1, -1], size=D) + 0j
         acc += np.real(np.vdot(v, projector(v)))
     return int(round(acc / n_vecs))
+
 
 def build_irrep_basis(
     projector,
@@ -31,7 +33,7 @@ def build_irrep_basis(
     donde dim_irrep emerge automáticamente.
     """
 
-    Q = []                      
+    Q = []
     failures_in_a_row = 0
     last_dim = 0
 
@@ -89,7 +91,7 @@ def projected_hamiltonian(H, Qq):
     Hq = jnp.zeros((dim_q, dim_q), dtype=jnp.complex128)
 
     for j in range(dim_q):
-        Hj = H @ Qq[:, j]          # LocalOperatorJax aplicado a un vector
+        Hj = H @ Qq[:, j]  # LocalOperatorJax aplicado a un vector
         Hq = Hq.at[:, j].set(jnp.conj(Qq).T @ Hj)
 
     return Hq
@@ -98,10 +100,22 @@ def projected_hamiltonian(H, Qq):
 from scipy._lib._util import _apply_over_batch
 from scipy.sparse.linalg import svds
 
-@_apply_over_batch(('A', 2))
-def svds_orth(A, rcond=None, k=6, ncv=None, tol=0, which='LM', v0=None,
-         maxiter=None, return_singular_vectors=True,
-         solver='arpack', rng=None, options=None):
+
+@_apply_over_batch(("A", 2))
+def svds_orth(
+    A,
+    rcond=None,
+    k=6,
+    ncv=None,
+    tol=0,
+    which="LM",
+    v0=None,
+    maxiter=None,
+    return_singular_vectors=True,
+    solver="arpack",
+    rng=None,
+    options=None,
+):
     """
     Construct an orthonormal basis for the range of A using SVD
 
@@ -139,14 +153,23 @@ def svds_orth(A, rcond=None, k=6, ncv=None, tol=0, which='LM', v0=None,
            [0., 0.]])
 
     """
-    u, s, vh = svds(A, k=k, ncv=ncv, tol=0, which=which, v0=v0,
-         maxiter=maxiter, return_singular_vectors=return_singular_vectors,
-         solver=solver, rng=rng, options=options
+    u, s, vh = svds(
+        A,
+        k=k,
+        ncv=ncv,
+        tol=0,
+        which=which,
+        v0=v0,
+        maxiter=maxiter,
+        return_singular_vectors=return_singular_vectors,
+        solver=solver,
+        rng=rng,
+        options=options,
     )
     M, N = u.shape[0], vh.shape[1]
     if rcond is None:
         rcond = np.finfo(s.dtype).eps * max(M, N)
-    tol = np.amax(s, initial=0.) * rcond
+    tol = np.amax(s, initial=0.0) * rcond
     num = np.sum(s > tol, dtype=int)
     Q = u[:, :num]
     return Q

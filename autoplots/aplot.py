@@ -31,7 +31,9 @@ import shlex
 import sys
 from pathlib import Path
 
-os.environ.setdefault("JAX_PLATFORMS", "cpu")  # trace sched=1 imports jax: never take the GPU
+os.environ.setdefault(
+    "JAX_PLATFORMS", "cpu"
+)  # trace sched=1 imports jax: never take the GPU
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import matplotlib  # noqa: E402
@@ -50,7 +52,15 @@ def parse(argv):
     """(kind, [spec per selection], global options)."""
     kind = argv[0] if argv and argv[0] in KINDS else "xy"
     argv = argv[1:] if argv and argv[0] in KINDS else argv
-    g = dict(dirs=[], out="Figures", fmt="png", name=None, title=None, refresh=False, show=False)
+    g = dict(
+        dirs=[],
+        out="Figures",
+        fmt="png",
+        name=None,
+        title=None,
+        refresh=False,
+        show=False,
+    )
     specs = [{}]
     i = 0
     while i < len(argv):
@@ -71,7 +81,9 @@ def parse(argv):
             else:
                 g[tok[2:]] = val
         elif tok == "--app":
-            specs.append({k: v for k, v in specs[-1].items() if k not in ("where", "label")})
+            specs.append(
+                {k: v for k, v in specs[-1].items() if k not in ("where", "label")}
+            )
         elif tok in ("--refresh", "--show"):
             g[tok[2:]] = True
         elif "=" in tok and not tok.startswith("-"):
@@ -88,7 +100,9 @@ def parse(argv):
 def default_name(kind, s):
     clean = lambda v: re.sub(r"[^\w.-]+", "", v)
     if kind == "xy":
-        return clean(f"{s['y']}_vs_{s['x']}" + (f"_by_{s['hue']}" if s.get("hue") else ""))
+        return clean(
+            f"{s['y']}_vs_{s['x']}" + (f"_by_{s['hue']}" if s.get("hue") else "")
+        )
     return clean(f"trace_{s.get('y', 'energy')}") if kind == "trace" else "table"
 
 
@@ -102,7 +116,9 @@ def emit(kind, specs, sels, g, base, title, cmd):
         print(text)
         path.parent.mkdir(parents=True, exist_ok=True)
         comment = {"md": "<!-- {} -->", "tex": "% {}", "csv": "# {}"}[ext]
-        path.with_suffix(f".{ext}").write_text(comment.format(f"aplot {cmd} | git {git_version()}") + "\n" + text)
+        path.with_suffix(f".{ext}").write_text(
+            comment.format(f"aplot {cmd} | git {git_version()}") + "\n" + text
+        )
         print(f"[aplot] {path}.{ext}")
         return
     import matplotlib.pyplot as plt
@@ -143,14 +159,29 @@ def main(argv=None):
         emit(kind, specs, sels, g, base, g["title"], cmd)
         return
     sels = [ensure(sel, keys) for sel in sels]
-    combos = ordered(tuple(r) for sel in sels for r in sel[keys].itertuples(index=False))
+    combos = ordered(
+        tuple(r) for sel in sels for r in sel[keys].itertuples(index=False)
+    )
     for combo in combos:
-        subs = [sel[np.logical_and.reduce([sel[k].map(lambda x, v=v: x == v) for k, v in zip(keys, combo)])]
-                for sel in sels]
+        subs = [
+            sel[
+                np.logical_and.reduce(
+                    [sel[k].map(lambda x, v=v: x == v) for k, v in zip(keys, combo)]
+                )
+            ]
+            for sel in sels
+        ]
         tag = "_".join(f"{k}{v}" for k, v in zip(keys, combo))
         title = ", ".join(f"{k} = {v}" for k, v in zip(keys, combo))
-        emit(kind, specs, subs, g, re.sub(r"[^\w.-]+", "", f"{base}_{tag}"),
-             f"{g['title']}  ({title})" if g["title"] else title, cmd)
+        emit(
+            kind,
+            specs,
+            subs,
+            g,
+            re.sub(r"[^\w.-]+", "", f"{base}_{tag}"),
+            f"{g['title']}  ({title})" if g["title"] else title,
+            cmd,
+        )
 
 
 if __name__ == "__main__":

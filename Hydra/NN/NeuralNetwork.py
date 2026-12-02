@@ -102,7 +102,7 @@ class NeuralNetwork:
         )
         nparams = sum(x.size for x in jax.tree_util.tree_leaves(params))
         if show_info:
-            print(f"NN stats: {nparams} parameters ({nbytes/(1024**2)} MB)")
+            print(f"NN stats: {nparams} parameters ({nbytes / (1024**2)} MB)")
         return nparams, nbytes
 
     def print_setup(self, values=True):
@@ -140,9 +140,7 @@ class NeuralNetwork:
         module_name = setup["module"]
         setup = setup["setup"]
         submodules = {
-            k: v
-            for k, v in setup.items()
-            if any(tag in k for tag in submodule_tags)
+            k: v for k, v in setup.items() if any(tag in k for tag in submodule_tags)
         }
 
         extra_args = {
@@ -159,13 +157,12 @@ class NeuralNetwork:
             )
             print("Getting wrapped model...")
             submodule_tag = wrapper_submodule_dict[module_name]
-            init_wrapper = {submodule_tag: self.build_model(setup, external_args, depth=1)}
+            init_wrapper = {
+                submodule_tag: self.build_model(setup, external_args, depth=1)
+            }
             print("Model built and wrapped\n\n")
-            return clss(
-                **init_wrapper,
-                **extra_args
-            )
-        
+            return clss(**init_wrapper, **extra_args)
+
         if module_name in __all_symm__:
             print("Symmetrizing...")
             expected_submodules = symm_submodule_dict[module_name]
@@ -183,7 +180,6 @@ class NeuralNetwork:
                 expected_submodules = [expected_submodules]
 
             if module_name in undefined_submodule_number:
-
                 init_submodules = {
                     sub_tag: tuple(
                         [

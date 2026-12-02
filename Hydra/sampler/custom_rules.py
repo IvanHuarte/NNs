@@ -29,7 +29,6 @@ class InvertMagnetization(MetropolisRule):
 
 
 class LocalRule_Z2(MetropolisRule):
-
     @override
     def random_state(
         self,
@@ -72,7 +71,6 @@ class LocalRule_Z2(MetropolisRule):
 
 @struct.dataclass
 class Exchange(MetropolisRule):
-
     neighbors: jax.typing.ArrayLike
     nn_max: int
     nn_dim: jax.typing.ArrayLike
@@ -145,7 +143,6 @@ class Exchange(MetropolisRule):
 
 @struct.dataclass
 class ExchangeJ1J2(MetropolisRule):
-
     J1: float
     J2: float
     J1_nn: jax.typing.ArrayLike
@@ -210,7 +207,6 @@ class ExchangeJ1J2(MetropolisRule):
 
 
 class MultipleRules(netket.sampler.rules.MultipleRules):
-
     # Static (not a pytree leaf): a string cannot be traced by jit
     initial_state: str | None = struct.field(pytree_node=False, default=None)
 

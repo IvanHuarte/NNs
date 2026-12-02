@@ -37,8 +37,11 @@ def test_more_than_ten_children_codes_do_not_collide():
 def test_codes_independent_of_key_order():
     a = {"Seq_0": {"k": jnp.ones(1)}, "Dense_0": {"k": jnp.ones(1)}}
     b = dict(reversed(list(a.items())))
-    assert get_code2path_flatten(a) == get_code2path_flatten(b) == {
-        "0": ("Dense_0",), "1": ("Seq_0",)}
+    assert (
+        get_code2path_flatten(a)
+        == get_code2path_flatten(b)
+        == {"0": ("Dense_0",), "1": ("Seq_0",)}
+    )
     assert get_code2path_tree(a)["Dense_0"]["_idx"] == "0"
 
 
@@ -60,8 +63,13 @@ def test_nested_modes_deepest_wins():
 
 
 def test_change_attr_recurses_into_changed_wrapper():
-    setup = {"module": "Transversal", "setup": {
-        "depth": 1, "branch": {"module": "Transversal", "setup": {"depth": 1}}}}
+    setup = {
+        "module": "Transversal",
+        "setup": {
+            "depth": 1,
+            "branch": {"module": "Transversal", "setup": {"depth": 1}},
+        },
+    }
     new, _ = change_module_attr(setup, {"Transversal": {"depth": 3}})
     assert new["setup"]["depth"] == 3
     assert new["setup"]["branch"]["setup"]["depth"] == 3

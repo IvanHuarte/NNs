@@ -27,7 +27,11 @@ from CouplingModel.lattice.lattice import Triangular
 def brute_force_j1j2(Ly, Lx, J2):
     """Pauli sigma.sigma on every directed bond / 2: periodic images counted separately."""
     hi = nk.hilbert.Spin(0.5, N=Ly * Lx, total_sz=0)
-    sx, sy, sz = nk.operator.spin.sigmax, nk.operator.spin.sigmay, nk.operator.spin.sigmaz
+    sx, sy, sz = (
+        nk.operator.spin.sigmax,
+        nk.operator.spin.sigmay,
+        nk.operator.spin.sigmaz,
+    )
     H = 0.0
     for y, x in itertools.product(range(Ly), range(Lx)):
         i = y * Lx + x
@@ -45,8 +49,10 @@ def test_j1j2_L2_matches_brute_force(size):
         "mode": "for",
         "kwargs_lattice": {"bc": "periodic", "order": "default_2"},
         "S_operators": False,
-        "CM": {"selection": "J1J2Square",
-               "J1J2Square": {"J1": 1.0, "J2": J2, "fields": [0.0, 0.0, 0.0]}},
+        "CM": {
+            "selection": "J1J2Square",
+            "J1J2Square": {"J1": 1.0, "J2": J2, "fields": [0.0, 0.0, 0.0]},
+        },
     }
     mf = ModelFactory(list(size), config)
     next(mf.get_params())

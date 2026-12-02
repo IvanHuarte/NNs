@@ -298,7 +298,6 @@ class MarshallSign(nn.Module):
 
 
 class CarreteSign(nn.Module):
-
     lattice_size: tuple
     save_mem: bool = True
     irrep: tuple[int] = (0, 0)

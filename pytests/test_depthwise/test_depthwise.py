@@ -97,7 +97,9 @@ def test_jacrev_with_netket_mesh():
 
     kernel = params["params"]["kernel"]
     jac = jax.jacrev(lambda k: depthwise_conv_circular(x, k).ravel()[:3])(kernel)
-    jac_fwd = jax.jacfwd(lambda k: ref.apply({"params": {"kernel": k}}, x).ravel()[:3])(kernel)
+    jac_fwd = jax.jacfwd(lambda k: ref.apply({"params": {"kernel": k}}, x).ravel()[:3])(
+        kernel
+    )
     np.testing.assert_allclose(jac, jac_fwd, atol=1e-13)
 
 
@@ -115,14 +117,24 @@ def test_conv_aps_depthwise_path():
     shape, ks, strides = (2, 4, 4, 3), (3, 3), (2, 2)
     x = jax.random.normal(jax.random.key(0), shape)
     aps = ConvAPS(
-        features=3, kernel_size=ks, strides=strides, feature_group_count=3, padding="CIRCULAR"
+        features=3,
+        kernel_size=ks,
+        strides=strides,
+        feature_group_count=3,
+        padding="CIRCULAR",
     )
     params = aps.init(jax.random.key(1), x)
     assert set(params["params"]) == {"Conv_0"}
 
     ref = nn.Conv(
-        3, ks, strides=strides, feature_group_count=3, padding="CIRCULAR",
-        use_bias=False, dtype=jnp.float64, param_dtype=jnp.float64,
+        3,
+        ks,
+        strides=strides,
+        feature_group_count=3,
+        padding="CIRCULAR",
+        use_bias=False,
+        dtype=jnp.float64,
+        param_dtype=jnp.float64,
     )
     from Hydra.NN.NN.SingleModules.CvTaps import APS_equivariance_adapter
 

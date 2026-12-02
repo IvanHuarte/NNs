@@ -162,7 +162,9 @@ def carry_chains(vstate, sampler_state, n_sweeps=STAGE_SWEEPS):
     vstate.sample(n_discard_per_chain=n_sweeps)
 
 
-def build_callbacks(cfg, sim_config, H, N, ed, labels, paths, total_epochs, stage_epochs):
+def build_callbacks(
+    cfg, sim_config, H, N, ed, labels, paths, total_epochs, stage_epochs
+):
     callback_setup = cfg.sim["callback"]
     checkpoint = callback_setup["checkpoint"]
     callback_objects, callback_funcs = Callback(
@@ -185,7 +187,9 @@ def build_callbacks(cfg, sim_config, H, N, ed, labels, paths, total_epochs, stag
             "The results are taken from the best state: enable "
             "config0 'callback.keeper'."
         )
-    checkpointer = next((c for c in callback_objects if isinstance(c, Checkpoint)), None)
+    checkpointer = next(
+        (c for c in callback_objects if isinstance(c, Checkpoint)), None
+    )
     return keeper, checkpointer, callback_objects, callback_funcs
 
 
@@ -207,8 +211,19 @@ def print_period(i, total_periods, info, ds_info):
     print(f"Diagonal shift: {ds_info}\n")
 
 
-def train(cfg, hydra, vstate, H, schedule, ds_schedule, ds_info, callbacks, log, make_state,
-          callback_objects):
+def train(
+    cfg,
+    hydra,
+    vstate,
+    H,
+    schedule,
+    ds_schedule,
+    ds_info,
+    callbacks,
+    log,
+    make_state,
+    callback_objects,
+):
     """
     Run every schedule period. At a stage change the architecture evolves
     (Hydra.arch_evol) and a new vstate receives the transplanted weights.
@@ -218,8 +233,17 @@ def train(cfg, hydra, vstate, H, schedule, ds_schedule, ds_info, callbacks, log,
     time_in = time.time()
     try:
         vstate, vmc_builder = _train_periods(
-            cfg, hydra, vstate, H_jax, schedule, ds_schedule, ds_info, callbacks, log,
-            make_state, callback_objects,
+            cfg,
+            hydra,
+            vstate,
+            H_jax,
+            schedule,
+            ds_schedule,
+            ds_info,
+            callbacks,
+            log,
+            make_state,
+            callback_objects,
         )
     except BaseException:
         # crash (OOM, Ctrl-C, scancel via SIGTERM) in a period or a stage change:
@@ -231,8 +255,19 @@ def train(cfg, hydra, vstate, H, schedule, ds_schedule, ds_info, callbacks, log,
     return vstate, vmc_builder, time.time() - time_in
 
 
-def _train_periods(cfg, hydra, vstate, H_jax, schedule, ds_schedule, ds_info, callbacks,
-                   log, make_state, callback_objects):
+def _train_periods(
+    cfg,
+    hydra,
+    vstate,
+    H_jax,
+    schedule,
+    ds_schedule,
+    ds_info,
+    callbacks,
+    log,
+    make_state,
+    callback_objects,
+):
     for i, (lr_period, info, change) in enumerate(schedule.schedule()):
         print_period(i, schedule.total_periods, info, ds_info[i])
 
@@ -257,7 +292,9 @@ def _train_periods(cfg, hydra, vstate, H_jax, schedule, ds_schedule, ds_info, ca
             print("Changing Architecture")
             schedule.eon += 1
             # final state, or the stage best if the stage ended unstable
-            keeper = next((c for c in callback_objects if hasattr(c, "stage_end_params")), None)
+            keeper = next(
+                (c for c in callback_objects if hasattr(c, "stage_end_params")), None
+            )
             params = keeper.stage_end_params(vstate) if keeper else vstate.parameters
             hydra.arch_evol(params)  # n_stage + 1
             chains = vstate.sampler_state
@@ -370,13 +407,29 @@ def run_point(cfg, size, hi, paths, model_factory, sampler_setup, n_samples, n_r
 
     #### TRAINING ####
     keeper, checkpointer, callback_objects, callbacks = build_callbacks(
-        cfg, sim_config, H, N, ed, labels, paths, schedule.total_epochs,
+        cfg,
+        sim_config,
+        H,
+        N,
+        ed,
+        labels,
+        paths,
+        schedule.total_epochs,
         schedule.stage_epochs,
     )
     log = nk.logging.RuntimeLog()
     vstate, vmc_builder, time_exe = train(
-        cfg, hydra, vstate, H, schedule, ds_schedule, ds_info, callbacks, log,
-        make_state, callback_objects,
+        cfg,
+        hydra,
+        vstate,
+        H,
+        schedule,
+        ds_schedule,
+        ds_info,
+        callbacks,
+        log,
+        make_state,
+        callback_objects,
     )
 
     #### RESULTS OF THE BEST STATE (primary mode, last stage) ####
@@ -390,9 +443,7 @@ def run_point(cfg, size, hi, paths, model_factory, sampler_setup, n_samples, n_r
     }
 
     schedule_flat = schedule.flat_setup()
-    do_each_checkpoint = (
-        checkpointer.do_each if checkpointer else None
-    )
+    do_each_checkpoint = checkpointer.do_each if checkpointer else None
     callback_artifacts = dump_callback(
         log,
         ed=ed,
@@ -424,7 +475,9 @@ def run_point(cfg, size, hi, paths, model_factory, sampler_setup, n_samples, n_r
     sstate = vstate.sampler_state
     final_rng = getattr(sstate, "rng", None)
     final_rng = getattr(sstate, "key", None) if final_rng is None else final_rng
-    if final_rng is not None and jax.dtypes.issubdtype(final_rng.dtype, jax.dtypes.prng_key):
+    if final_rng is not None and jax.dtypes.issubdtype(
+        final_rng.dtype, jax.dtypes.prng_key
+    ):
         final_rng = jax.random.key_data(final_rng)
     sim_config["SIM"]["sampler"]["final_rng"] = (
         None if final_rng is None else np.asarray(final_rng).tolist()
@@ -512,7 +565,9 @@ def main():
         )
         save_config_files(paths.write_folder, cfg.as_list, cfg.paths, size)
 
-        hi = nk.hilbert.Spin(s=1 / 2, N=int(np.prod(size)), total_sz=cfg.sim["sz_total"])
+        hi = nk.hilbert.Spin(
+            s=1 / 2, N=int(np.prod(size)), total_sz=cfg.sim["sz_total"]
+        )
         model_factory = ModelFactory(size, cfg.cm)
 
         for _ in model_factory.get_params():

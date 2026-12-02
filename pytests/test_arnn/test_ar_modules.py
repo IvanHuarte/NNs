@@ -43,12 +43,18 @@ def perturb(params, seed=1, s=0.3):
     leaves, tree = jax.tree_util.tree_flatten(params)
     keys = jax.random.split(jax.random.PRNGKey(seed), len(leaves))
     return jax.tree_util.tree_unflatten(
-        tree, [x + s * jax.random.normal(k, x.shape, x.dtype) for x, k in zip(leaves, keys)]
+        tree,
+        [x + s * jax.random.normal(k, x.shape, x.dtype) for x, k in zip(leaves, keys)],
     )
 
 
 def chunked(model, p, X, chunk=256, **kw):
-    return np.concatenate([np.asarray(model.apply(p, X[i:i + chunk], **kw)) for i in range(0, len(X), chunk)])
+    return np.concatenate(
+        [
+            np.asarray(model.apply(p, X[i : i + chunk], **kw))
+            for i in range(0, len(X), chunk)
+        ]
+    )
 
 
 def hilbert(N, constrained):
@@ -58,21 +64,70 @@ def hilbert(N, constrained):
 def modules(hi, L):
     """One small instance of every AR module (tokens of 1x2 on the 2x4 lattice)."""
     return {
-        "ARViT2D_mix": ARViT2D(hilbert=hi, lattice_size=L, token_size=(1, 2), embedding_d=8, n_heads=2,
-                               n_blocks=1, phase="both"),
-        "ARViT2D_mix_first": ARViT2D(hilbert=hi, lattice_size=L, token_size=(1, 2), embedding_d=8, n_heads=2,
-                                     n_blocks=1, phase="both", start_init=1.0, start_mode="first"),
-        "ARViT2D_shift_snake": ARViT2D(hilbert=hi, lattice_size=L, token_size=(1, 2), embedding_d=8,
-                                       n_heads=2, n_blocks=1, embed="shift", order="snake"),
-        "ARViT2D_site_hilbert": ARViT2D(hilbert=hi, lattice_size=L, token_size=(1, 1), embedding_d=8,
-                                        n_heads=2, n_blocks=1, order="hilbert", phase="full"),
-        "ARCvT3": ARCvT3(hilbert=hi, lattice_size=L, n_CP_blocks=(1, 1), channels=(8, 8), attn_heads=(2, 2),
-                         strides=((1, 2), (1, 1)), phase="full_pooled"),
-        "ARCNN_diagonal": ARCNN(hilbert=hi, lattice_size=L, channels=(8, 8), order="diagonal"),
-        "ARCNN_tokens": ARCNN(hilbert=hi, lattice_size=L, channels=(8, 8), unit=(1, 2), causal_pool=False),
+        "ARViT2D_mix": ARViT2D(
+            hilbert=hi,
+            lattice_size=L,
+            token_size=(1, 2),
+            embedding_d=8,
+            n_heads=2,
+            n_blocks=1,
+            phase="both",
+        ),
+        "ARViT2D_mix_first": ARViT2D(
+            hilbert=hi,
+            lattice_size=L,
+            token_size=(1, 2),
+            embedding_d=8,
+            n_heads=2,
+            n_blocks=1,
+            phase="both",
+            start_init=1.0,
+            start_mode="first",
+        ),
+        "ARViT2D_shift_snake": ARViT2D(
+            hilbert=hi,
+            lattice_size=L,
+            token_size=(1, 2),
+            embedding_d=8,
+            n_heads=2,
+            n_blocks=1,
+            embed="shift",
+            order="snake",
+        ),
+        "ARViT2D_site_hilbert": ARViT2D(
+            hilbert=hi,
+            lattice_size=L,
+            token_size=(1, 1),
+            embedding_d=8,
+            n_heads=2,
+            n_blocks=1,
+            order="hilbert",
+            phase="full",
+        ),
+        "ARCvT3": ARCvT3(
+            hilbert=hi,
+            lattice_size=L,
+            n_CP_blocks=(1, 1),
+            channels=(8, 8),
+            attn_heads=(2, 2),
+            strides=((1, 2), (1, 1)),
+            phase="full_pooled",
+        ),
+        "ARCNN_diagonal": ARCNN(
+            hilbert=hi, lattice_size=L, channels=(8, 8), order="diagonal"
+        ),
+        "ARCNN_tokens": ARCNN(
+            hilbert=hi, lattice_size=L, channels=(8, 8), unit=(1, 2), causal_pool=False
+        ),
         "ARMLP": ARMLP(hilbert=hi, lattice_size=L, hidden_alpha=(1.0,), head_d=4),
-        "ARMLP_tokens": ARMLP(hilbert=hi, lattice_size=L, hidden_alpha=(1.0, 1.0), head_d=4, unit=(1, 2),
-                              order="snake"),
+        "ARMLP_tokens": ARMLP(
+            hilbert=hi,
+            lattice_size=L,
+            hidden_alpha=(1.0, 1.0),
+            head_d=4,
+            unit=(1, 2),
+            order="snake",
+        ),
     }
 
 
@@ -84,7 +139,9 @@ def test_orders_are_permutations(shape, kind):
     assert sorted(order.tolist()) == list(range(shape[0] * shape[1]))
     if kind in ("snake", "hilbert") and shape[0] % 2 == 0 and shape[1] % 2 == 0:
         r, c = np.divmod(order, shape[1])
-        assert (np.abs(np.diff(r)) + np.abs(np.diff(c)) == 1).all(), "consecutive cells must be neighbours"
+        assert (np.abs(np.diff(r)) + np.abs(np.diff(c)) == 1).all(), (
+            "consecutive cells must be neighbours"
+        )
 
 
 def test_unit_grid_layout():
@@ -114,7 +171,9 @@ def test_normalization_and_ar_property(constrained):
         lpu, _ = m.apply(p, x, method="log_unit_probs")
         for k in range(g.U):
             later = np.concatenate([g.sites[v] for v in g.order[k:]])
-            lpu2, _ = m.apply(p, x.at[:, later].set(-x[:, later]), method="log_unit_probs")
+            lpu2, _ = m.apply(
+                p, x.at[:, later].set(-x[:, later]), method="log_unit_probs"
+            )
             u = g.order[k]
             assert jnp.abs(lpu2[:, u] - lpu[:, u]).max() < 1e-12, (name, k)
 
@@ -137,11 +196,31 @@ def test_full_pass_equivariance():
     x = jnp.asarray(hi.random_state(jax.random.PRNGKey(0), 6))
     xt = jnp.roll(x.reshape(-1, 4, 4), (2, 2), axis=(1, 2)).reshape(-1, 16)
     for m in (
-        ARViT2D(hilbert=hi, lattice_size=(4, 4), embedding_d=8, n_heads=2, n_blocks=1, phase="full"),
-        ARViT2D(hilbert=hi, lattice_size=(4, 4), embedding_d=8, n_heads=2, n_blocks=1, phase="full",
-                embed="shift"),
-        ARCvT3(hilbert=hi, lattice_size=(4, 4), n_CP_blocks=(1, 1), channels=(8, 8), attn_heads=(2, 2),
-               phase="full"),
+        ARViT2D(
+            hilbert=hi,
+            lattice_size=(4, 4),
+            embedding_d=8,
+            n_heads=2,
+            n_blocks=1,
+            phase="full",
+        ),
+        ARViT2D(
+            hilbert=hi,
+            lattice_size=(4, 4),
+            embedding_d=8,
+            n_heads=2,
+            n_blocks=1,
+            phase="full",
+            embed="shift",
+        ),
+        ARCvT3(
+            hilbert=hi,
+            lattice_size=(4, 4),
+            n_CP_blocks=(1, 1),
+            channels=(8, 8),
+            attn_heads=(2, 2),
+            phase="full",
+        ),
     ):
         p = perturb(m.init(jax.random.PRNGKey(0), x[:1]))
         f = lambda y: m.apply(p, y.reshape(-1, 4, 4), False, method="_forward")  # noqa: E731
@@ -154,8 +233,14 @@ def tv_check(model, p, hi, n=20000, rejection=False, tol=0.05):
     X = jnp.asarray(hi.all_states())
     prob = np.exp(2 * chunked(model, p, X).real)
     prob = prob / prob.sum()
-    vs = nk.vqs.MCState(ARSampler(hi, rejection=rejection, chunk_size=512), model, variables=p,
-                        n_samples=n, seed=1, sampler_seed=2)
+    vs = nk.vqs.MCState(
+        ARSampler(hi, rejection=rejection, chunk_size=512),
+        model,
+        variables=p,
+        n_samples=n,
+        seed=1,
+        sampler_seed=2,
+    )
     s = np.asarray(vs.samples).reshape(-1, hi.size)
     if hi.constrained:
         assert (s.sum(1) == 0).all()
@@ -169,7 +254,14 @@ def test_ar_sampler_exact(symm):
     L = (4, 4) if symm == "C4v" else L24
     N = L[0] * L[1]
     hi = hilbert(N, True)
-    core = ARViT2D(hilbert=hi, lattice_size=L, token_size=(1, 2), embedding_d=8, n_heads=2, n_blocks=1)
+    core = ARViT2D(
+        hilbert=hi,
+        lattice_size=L,
+        token_size=(1, 2),
+        embedding_d=8,
+        n_heads=2,
+        n_blocks=1,
+    )
     net = core
     if symm in ("T", "Z2T"):
         net = ARTraslation(TWrap=net, lattice_size=L)
@@ -184,7 +276,9 @@ def test_ar_sampler_exact(symm):
     else:  # 12870 states: check the norm of the mixture and that sampling runs in the sector
         X = jnp.asarray(hi.all_states())
         assert abs(np.exp(2 * chunked(model, p, X).real).sum() - 1) < 1e-9
-        vs = nk.vqs.MCState(ARSampler(hi, chunk_size=256), model, variables=p, n_samples=512, seed=1)
+        vs = nk.vqs.MCState(
+            ARSampler(hi, chunk_size=256), model, variables=p, n_samples=512, seed=1
+        )
         assert (np.asarray(vs.samples).reshape(-1, N).sum(1) == 0).all()
 
 
@@ -198,9 +292,19 @@ def symmetry_checks(model, p, hi, L, k):
 
 def test_mixture_projection_trivial_irrep_is_exact():
     hi = hilbert(8, True)
-    core = ARViT2D(hilbert=hi, lattice_size=L24, token_size=(1, 2), embedding_d=8, n_heads=2, n_blocks=1)
-    model = ARNNWrapper(ARNN=ARZ2(Z2Wrap=ARTraslation(TWrap=core, lattice_size=L24)), hilbert=hi,
-                        lattice_size=L24)
+    core = ARViT2D(
+        hilbert=hi,
+        lattice_size=L24,
+        token_size=(1, 2),
+        embedding_d=8,
+        n_heads=2,
+        n_blocks=1,
+    )
+    model = ARNNWrapper(
+        ARNN=ARZ2(Z2Wrap=ARTraslation(TWrap=core, lattice_size=L24)),
+        hilbert=hi,
+        lattice_size=L24,
+    )
     p = perturb(model.init(jax.random.PRNGKey(0), jnp.ones((1, 8))))
     lp, lpt, _ = symmetry_checks(model, p, hi, L24, (0, 0))
     assert np.abs(lpt.real - lp.real).max() < 1e-12
@@ -213,7 +317,14 @@ def test_mixture_projection_trivial_irrep_is_exact():
 @pytest.mark.parametrize("k,z2", [((0, 1), None), ((0, 0), -1)])
 def test_amplitude_projection_and_rejection(k, z2):
     hi = hilbert(8, True)
-    core = ARViT2D(hilbert=hi, lattice_size=L24, token_size=(1, 2), embedding_d=8, n_heads=2, n_blocks=1)
+    core = ARViT2D(
+        hilbert=hi,
+        lattice_size=L24,
+        token_size=(1, 2),
+        embedding_d=8,
+        n_heads=2,
+        n_blocks=1,
+    )
     net = ARTraslation(TWrap=core, lattice_size=L24, irrep=k, phase_mode="amplitude")
     if z2:
         net = ARZ2(Z2Wrap=net, trivial_Z2=False, phase_mode="amplitude")
@@ -239,14 +350,31 @@ def hydra_config(template, symm_on=True):
         "print_arch": False,
         "load_model": {"parameters": False, "sampler": False},
         "storage": {
-            "ARViT2D": {"token_size": [2, 2], "embedding_d": 8, "n_heads": 2, "n_blocks": 1,
-                        "n_ffn_layers": 1, "phase": "none"},
-            "ViT2D": {"token_size": [2, 2], "embedding_d": 8, "n_heads": 2, "n_blocks": 1,
-                      "n_ffn_layers": 1, "final_architecture": None},
+            "ARViT2D": {
+                "token_size": [2, 2],
+                "embedding_d": 8,
+                "n_heads": 2,
+                "n_blocks": 1,
+                "n_ffn_layers": 1,
+                "phase": "none",
+            },
+            "ViT2D": {
+                "token_size": [2, 2],
+                "embedding_d": 8,
+                "n_heads": 2,
+                "n_blocks": 1,
+                "n_ffn_layers": 1,
+                "final_architecture": None,
+            },
             "OutputHead": {"d_model": 8, "only_phase": False},
         },
         "symm_wrapper": {
-            "Traslation": {"on": False, "irrep": [0, 0], "use_anchor": False, "save_memory": False},
+            "Traslation": {
+                "on": False,
+                "irrep": [0, 0],
+                "use_anchor": False,
+                "save_memory": False,
+            },
             "Z2": {"on": symm_on, "trivial_Z2": True, "symm_modulus": False},
         },
         "selection": "T",
@@ -254,8 +382,18 @@ def hydra_config(template, symm_on=True):
     }
 
 
-SPLIT = {"ARSplit": {"ARViT2D": {}, "Sequivariant": {"ViT2D": {}, "OutputHead": {}, "irrep": [0, 0],
-                                                      "phase_mode": "angle", "coset": [2, 2]}}}
+SPLIT = {
+    "ARSplit": {
+        "ARViT2D": {},
+        "Sequivariant": {
+            "ViT2D": {},
+            "OutputHead": {},
+            "irrep": [0, 0],
+            "phase_mode": "angle",
+            "coset": [2, 2],
+        },
+    }
+}
 
 
 def test_hydra_builds_ar_tree_and_runs_vmc():
@@ -264,15 +402,31 @@ def test_hydra_builds_ar_tree_and_runs_vmc():
     net = Hydra(hydra_config(SPLIT), lattice_size=L, hilbert=hi)
     model = net.model
     assert type(model).__name__ == "ARNNWrapper"
-    assert type(model.ARNN).__name__ == "ARZ2" and type(model.ARNN.Z2Wrap).__name__ == "ARSplit"
+    assert (
+        type(model.ARNN).__name__ == "ARZ2"
+        and type(model.ARNN.Z2Wrap).__name__ == "ARSplit"
+    )
     assert isinstance(model.ARNN.Z2Wrap.Phase.SeqV[0], ViT2D)
-    sampler = SamplerFactory({"selection": "ARSampler", "n_chains_per_rank": 16, "n_samples_per_chain": 1,
-                              "chunk_sampler": 128, "chunk_vstate": None}).get_sampler(hi)
+    sampler = SamplerFactory(
+        {
+            "selection": "ARSampler",
+            "n_chains_per_rank": 16,
+            "n_samples_per_chain": 1,
+            "chunk_sampler": 128,
+            "chunk_vstate": None,
+        }
+    ).get_sampler(hi)
     assert isinstance(sampler, ARSampler) and sampler.chunk_size == 128
     vs = nk.vqs.MCState(sampler, model, n_samples=256, seed=0, sampler_seed=1)
-    H = nk.operator.Heisenberg(hi, nk.graph.Square(4, max_neighbor_order=2), J=[1.0, 0.5],
-                               sign_rule=[False, False])
-    drv = nk.driver.VMC_SR(H, nk.optimizer.Sgd(0.02), variational_state=vs, diag_shift=0.01)
+    H = nk.operator.Heisenberg(
+        hi,
+        nk.graph.Square(4, max_neighbor_order=2),
+        J=[1.0, 0.5],
+        sign_rule=[False, False],
+    )
+    drv = nk.driver.VMC_SR(
+        H, nk.optimizer.Sgd(0.02), variational_state=vs, diag_shift=0.01
+    )
     log = nk.logging.RuntimeLog()
     drv.run(n_iter=3, out=log, show_progress=False)
     E = np.asarray(log.data["Energy"]["Mean"])
@@ -288,8 +442,13 @@ def test_mixed_precision_sampling():
     precision.set_network_dtype("float32")
     try:
         net = Hydra(hydra_config({"ARViT2D": {}}), lattice_size=L, hilbert=hi)
-        vs = nk.vqs.MCState(ARSampler(hi), n_samples=64, seed=0, sampler_seed=1,
-                            **precision.state_kwargs(net.model))
+        vs = nk.vqs.MCState(
+            ARSampler(hi),
+            n_samples=64,
+            seed=0,
+            sampler_seed=1,
+            **precision.state_kwargs(net.model),
+        )
         s = np.asarray(vs.samples).reshape(-1, N)
         assert (s.sum(1) == 0).all()
         leaves = jax.tree_util.tree_leaves(vs.parameters)
@@ -306,10 +465,26 @@ def test_inherit_translation_inside_z2_is_exactly_symmetric():
     from Hydra.NN import OutputHead, Sequivariant
 
     hi = hilbert(8, True)
-    core = ARViT2D(hilbert=hi, lattice_size=L24, token_size=(1, 2), embedding_d=8, n_heads=2, n_blocks=1,
-                   phase="none")
-    phase = Sequivariant(SeqV=(ViT2D(token_size=(1, 2), embedding_d=8, n_heads=2, n_blocks=1, n_ffn_layers=1),
-                               OutputHead(d_model=8)), irrep=(0, 0), phase_mode="angle", coset=(1, 2))
+    core = ARViT2D(
+        hilbert=hi,
+        lattice_size=L24,
+        token_size=(1, 2),
+        embedding_d=8,
+        n_heads=2,
+        n_blocks=1,
+        phase="none",
+    )
+    phase = Sequivariant(
+        SeqV=(
+            ViT2D(
+                token_size=(1, 2), embedding_d=8, n_heads=2, n_blocks=1, n_ffn_layers=1
+            ),
+            OutputHead(d_model=8),
+        ),
+        irrep=(0, 0),
+        phase_mode="angle",
+        coset=(1, 2),
+    )
     split = ARSplit(Modulus=core, Phase=phase, lattice_size=L24)
     net = ARZ2(Z2Wrap=ARTraslation(TWrap=split, lattice_size=L24, phase_mode="inherit"))
     model = ARNNWrapper(ARNN=net, hilbert=hi, lattice_size=L24)
@@ -332,25 +507,46 @@ def test_ed_sector_of_ar_network_with_translations():
     from Hydra.exact_diagonalization import stage_sectors
 
     cfg = hydra_config(SPLIT)
-    cfg["symm_wrapper"] = {"Z2": cfg["symm_wrapper"]["Z2"],
-                           "Traslation": {"on": True, "irrep": [0, 0], "use_anchor": False,
-                                          "save_memory": False, "phase_mode": "inherit"}}
+    cfg["symm_wrapper"] = {
+        "Z2": cfg["symm_wrapper"]["Z2"],
+        "Traslation": {
+            "on": True,
+            "irrep": [0, 0],
+            "use_anchor": False,
+            "save_memory": False,
+            "phase_mode": "inherit",
+        },
+    }
     assert stage_sectors(cfg, (4, 4)) == [(("Tx", "Ty", "Z2"), (0, 0, 0))]
 
 
 # ----------------------------------------------------------------- trainability at init
 def _perturb_heads(params, s=0.1):
     """Perturb only the zero-init output heads: every other parameter keeps its initializer (zero biases)."""
+
     def f(path, x):
         name = jax.tree_util.keystr(path)
         if any(h in name for h in ("logits", "cond_phase", "full_phase")):
-            return x + s * jax.random.normal(jax.random.PRNGKey(len(name)), x.shape, x.dtype)
+            return x + s * jax.random.normal(
+                jax.random.PRNGKey(len(name)), x.shape, x.dtype
+            )
         return x
+
     return jax.tree_util.tree_map_with_path(f, params)
 
 
-@pytest.mark.parametrize("name", ["ARViT2D_mix", "ARViT2D_mix_first", "ARViT2D_shift_snake", "ARCvT3",
-                                  "ARCNN_diagonal", "ARMLP", "ARCvT3_4x4_default"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "ARViT2D_mix",
+        "ARViT2D_mix_first",
+        "ARViT2D_shift_snake",
+        "ARCvT3",
+        "ARCNN_diagonal",
+        "ARMLP",
+        "ARCvT3_4x4_default",
+    ],
+)
 def test_jacobian_bounded_at_init(name):
     """d log|psi| / d theta stays O(1) at init for every parameter. A unit that sees no input (first unit under a
     strict mask) with zero-init biases fed LayerNorms a zero-variance vector: |J| ~ 1e40 and VMC never moved."""
@@ -369,19 +565,42 @@ def test_jacobian_bounded_at_init(name):
 
 
 # ----------------------------------------------------------------- no blind spots
-@pytest.mark.parametrize("name", ["ARViT2D_mix", "ARViT2D_mix_first", "ARViT2D_shift_snake", "ARViT2D_site_hilbert",
-                                  "ARCvT3",
-                                  "ARCNN_diagonal", "ARMLP", "ARMLP_tokens", "ARCvT3_4x4", "ARCvT3_4x4_snake",
-                                  "ARCvT3_4x4_hilbert"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "ARViT2D_mix",
+        "ARViT2D_mix_first",
+        "ARViT2D_shift_snake",
+        "ARViT2D_site_hilbert",
+        "ARCvT3",
+        "ARCNN_diagonal",
+        "ARMLP",
+        "ARMLP_tokens",
+        "ARCvT3_4x4",
+        "ARCvT3_4x4_snake",
+        "ARCvT3_4x4_hilbert",
+    ],
+)
 def test_no_blind_spots(name):
     """Every conditional depends on every spin of the earlier units (flip test, unconstrained space, so the Sz
     mask cannot fake a dependence). Stage-0 kernel 3 / stride 2 in ARCvT3 without the global embedding left a
     quarter of the spins invisible to all the later units."""
     if name.startswith("ARCvT3_4x4"):
         hi, L = hilbert(16, False), (4, 4)
-        order = {"ARCvT3_4x4": "raster", "ARCvT3_4x4_snake": "snake", "ARCvT3_4x4_hilbert": "hilbert"}[name]
-        model = ARCvT3(hilbert=hi, lattice_size=L, n_CP_blocks=(1, 1), channels=(8, 8), attn_heads=(2, 2),
-                       order=order, phase="none")
+        order = {
+            "ARCvT3_4x4": "raster",
+            "ARCvT3_4x4_snake": "snake",
+            "ARCvT3_4x4_hilbert": "hilbert",
+        }[name]
+        model = ARCvT3(
+            hilbert=hi,
+            lattice_size=L,
+            n_CP_blocks=(1, 1),
+            channels=(8, 8),
+            attn_heads=(2, 2),
+            order=order,
+            phase="none",
+        )
     else:
         hi, L = hilbert(8, False), L24
         model = modules(hi, L)[name]
@@ -406,8 +625,19 @@ def test_c4v_subgroup_mixture_is_normalized_and_invariant(sub):
 
     hi = hilbert(16, True)
     L = (4, 4)
-    core = ARViT2D(hilbert=hi, lattice_size=L, embedding_d=8, n_heads=2, n_blocks=1, phase="conditional")
-    model = ARNNWrapper(ARNN=ARC4v(C4vWrap=core, lattice_size=L, subgroup=sub), hilbert=hi, lattice_size=L)
+    core = ARViT2D(
+        hilbert=hi,
+        lattice_size=L,
+        embedding_d=8,
+        n_heads=2,
+        n_blocks=1,
+        phase="conditional",
+    )
+    model = ARNNWrapper(
+        ARNN=ARC4v(C4vWrap=core, lattice_size=L, subgroup=sub),
+        hilbert=hi,
+        lattice_size=L,
+    )
     p = perturb(model.init(jax.random.PRNGKey(0), jnp.ones((1, 16))), s=0.2)
     X = jnp.asarray(hi.all_states())
     lp = chunked(model, p, X, chunk=128)
@@ -435,9 +665,13 @@ def test_unnormalized_ansatz():
         lpu, _ = m.apply(p, X, method="log_unit_probs")
         logits, _, _ = u.apply(p, X, method="_unit_logits")
         o = np.asarray(m.apply(p, X, m.grid(), method="_outcomes"))[..., None]
-        lse = np.asarray(jax.nn.logsumexp(jnp.where(lpu > -1e3, logits, -jnp.inf), axis=-1)).sum(-1)
+        lse = np.asarray(
+            jax.nn.logsumexp(jnp.where(lpu > -1e3, logits, -jnp.inf), axis=-1)
+        ).sum(-1)
         a, b = chunked(m, p, X), chunked(u, p, X)
-        assert np.allclose(b.real, 0.5 * np.take_along_axis(np.asarray(logits), o, -1)[..., 0].sum(-1)), name
+        assert np.allclose(
+            b.real, 0.5 * np.take_along_axis(np.asarray(logits), o, -1)[..., 0].sum(-1)
+        ), name
         assert np.allclose(b.real - a.real, 0.5 * lse), name
         assert np.allclose(b.imag, a.imag), name
         assert abs(np.exp(2 * b.real).sum() - 1) > 1e-3, name
@@ -446,10 +680,27 @@ def test_unnormalized_ansatz():
             u.apply(p, X[:2], method="log_unit_probs")
     from Hydra.NN import OutputHead, Sequivariant
 
-    core = ARViT2D(hilbert=hi, lattice_size=L24, token_size=(1, 2), embedding_d=8, n_heads=2, n_blocks=1,
-                   phase="none", normalize=False)
-    phase = Sequivariant(SeqV=(ViT2D(token_size=(1, 2), embedding_d=8, n_heads=2, n_blocks=1, n_ffn_layers=1),
-                               OutputHead(d_model=8)), irrep=(0, 0), phase_mode="angle", coset=(1, 2))
+    core = ARViT2D(
+        hilbert=hi,
+        lattice_size=L24,
+        token_size=(1, 2),
+        embedding_d=8,
+        n_heads=2,
+        n_blocks=1,
+        phase="none",
+        normalize=False,
+    )
+    phase = Sequivariant(
+        SeqV=(
+            ViT2D(
+                token_size=(1, 2), embedding_d=8, n_heads=2, n_blocks=1, n_ffn_layers=1
+            ),
+            OutputHead(d_model=8),
+        ),
+        irrep=(0, 0),
+        phase_mode="angle",
+        coset=(1, 2),
+    )
     split = ARSplit(Modulus=core, Phase=phase, lattice_size=L24)
     net = ARZ2(Z2Wrap=ARTraslation(TWrap=split, lattice_size=L24, phase_mode="inherit"))
     model = ARNNWrapper(ARNN=net, hilbert=hi, lattice_size=L24)
@@ -477,27 +728,62 @@ def test_start_init_sets_the_weight_of_start_in_the_qgt(cls):
 
     def make(init, **kw):
         if cls == "ARViT2D":
-            return ARViT2D(hilbert=hi, lattice_size=L, token_size=(1, 2), embedding_d=8, n_heads=2, n_blocks=1,
-                           phase="none", start_init=init, **kw)
-        return ARCvT3(hilbert=hi, lattice_size=L, n_CP_blocks=(1, 1), channels=(8, 8), attn_heads=(2, 2),
-                      strides=((1, 2), (1, 1)), phase="none", start_init=init)
+            return ARViT2D(
+                hilbert=hi,
+                lattice_size=L,
+                token_size=(1, 2),
+                embedding_d=8,
+                n_heads=2,
+                n_blocks=1,
+                phase="none",
+                start_init=init,
+                **kw,
+            )
+        return ARCvT3(
+            hilbert=hi,
+            lattice_size=L,
+            n_CP_blocks=(1, 1),
+            channels=(8, 8),
+            attn_heads=(2, 2),
+            strides=((1, 2), (1, 1)),
+            phase="none",
+            start_init=init,
+        )
 
     def rms_start(m):
-        p = _perturb_heads(m.init(jax.random.PRNGKey(1), X[:2]))  # zero-init heads: no gradient below them
+        p = _perturb_heads(
+            m.init(jax.random.PRNGKey(1), X[:2])
+        )  # zero-init heads: no gradient below them
         J = jax.jacrev(lambda q: m.apply(q, X).real)(p)
-        leaves = [v for path, v in jax.tree_util.tree_flatten_with_path(J)[0] if "start" in jax.tree_util.keystr(path)]
+        leaves = [
+            v
+            for path, v in jax.tree_util.tree_flatten_with_path(J)[0]
+            if "start" in jax.tree_util.keystr(path)
+        ]
         assert len(leaves) == 1
         return float(jnp.sqrt(jnp.mean(leaves[0] ** 2)))
 
     kw = {"start_mode": "first"} if cls == "ARViT2D" else {}
     small, large = rms_start(make(0.02, **kw)), rms_start(make(1.0, **kw))
     assert small > 5 * large, (small, large)
-    if cls == "ARViT2D":  # the full phase comes from the unmasked pass: no start with start_mode "first"
-        m = ARViT2D(hilbert=hi, lattice_size=L, token_size=(1, 2), embedding_d=8, n_heads=2, n_blocks=1,
-                    phase="full", start_init=1.0, start_mode="first")
+    if (
+        cls == "ARViT2D"
+    ):  # the full phase comes from the unmasked pass: no start with start_mode "first"
+        m = ARViT2D(
+            hilbert=hi,
+            lattice_size=L,
+            token_size=(1, 2),
+            embedding_d=8,
+            n_heads=2,
+            n_blocks=1,
+            phase="full",
+            start_init=1.0,
+            start_mode="first",
+        )
         p = perturb(m.init(jax.random.PRNGKey(1), X[:2]))
         p2 = jax.tree_util.tree_map_with_path(
-            lambda path, v: 3.0 * v if "start" in jax.tree_util.keystr(path) else v, p)
+            lambda path, v: 3.0 * v if "start" in jax.tree_util.keystr(path) else v, p
+        )
         a, b = m.apply(p, X), m.apply(p2, X)
         assert jnp.abs(a.imag - b.imag).max() < 1e-12
         assert jnp.abs(a.real - b.real).max() > 1e-6

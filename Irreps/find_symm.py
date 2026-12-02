@@ -44,14 +44,12 @@ symmetries_config = config["symmetries"]
 sizes = config_cm["sizes"]
 
 for size in sizes:
-
     N = int(jnp.prod(jnp.array(size)))
     hilbert = nk.hilbert.Spin(s=1 / 2, N=N, total_sz=None)
 
     model_factory = ModelFactory(size, config_cm)
 
     for params in model_factory.get_params():
-
         q_idx_generator = config["calc_irreps"]
         if q_idx_generator is not None:
             q_idx_generator = [tuple(irrep) for irrep in q_idx_generator]
@@ -123,7 +121,6 @@ for size in sizes:
             # print(f"basis SHAPE: {basis.shape}")
             # print(f"EVECS SHAPE: {evects.shape}")
 
-
             # E_D = x_ED.conj().T @ H_dense @ x_ED
             # print(f"E_gr_irrep: {evals[0]}  |  E_gr: {E_D}")
 
@@ -163,7 +160,6 @@ for size in sizes:
         global_min = np.inf
         global_max = -np.inf
         for i, q_vector in enumerate(Q):
-
             global_min = min(global_min, eigvals[q_vector].min())
             global_max = max(global_max, eigvals[q_vector].max())
 
@@ -192,7 +188,7 @@ for size in sizes:
         ax2.set_xticks(range(len(Q)))
         ax2.set_xticklabels([str(q) for q in Q], rotation=45, ha="right")
         span = global_max - global_min
-        ax2.hlines(global_min, - 0.5, len(Q) - 0.5, linestyles="dashed", color="green")
+        ax2.hlines(global_min, -0.5, len(Q) - 0.5, linestyles="dashed", color="green")
         ax2.set_ylim(global_min - 0.2 * span, global_max + 0.2 * span)
 
         group_label = "".join([str(g) for g in group.group_label])

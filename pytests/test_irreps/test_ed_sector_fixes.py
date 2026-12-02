@@ -34,8 +34,9 @@ def heisenberg(Ly, Lx, total_sz=0):
 
 def vit_config(token, coset=None):
     cfg = copy.deepcopy(json.load(open(os.path.join(ROOT, "config3_Hydra_NN.json"))))
-    cfg["storage"]["ViT2D"].update(token_size=list(token), embedding_d=4, n_heads=1,
-                                   n_blocks=1, n_ffn_layers=1)
+    cfg["storage"]["ViT2D"].update(
+        token_size=list(token), embedding_d=4, n_heads=1, n_blocks=1, n_ffn_layers=1
+    )
     cfg["storage"]["OutputHead"]["d_model"] = 4
     seq = {"ViT2D": {}, "OutputHead": {}, "irrep": [2, 2]}
     if coset is not None:
@@ -51,8 +52,11 @@ def test_strided_sector_is_min_over_aliased_momenta():
     assert stage_sectors(cfg, (4, 4)) == [(("Tx^2", "Ty^2"), (2, 2))]
     assert stage_sectors(cfg) == [(("Tx", "Ty"), (2, 2))]  # no size: unchanged
     E = calc_exact_diag(hi, H, cfg, (4, 4)).E_irrep
-    E_ref = min(irrep_exact_diag(hi, H, ("Tx", "Ty"), (qy, qx), (4, 4))[0]
-                for qy in (0, 2) for qx in (0, 2))
+    E_ref = min(
+        irrep_exact_diag(hi, H, ("Tx", "Ty"), (qy, qx), (4, 4))[0]
+        for qy in (0, 2)
+        for qx in (0, 2)
+    )
     assert E == pytest.approx(E_ref, abs=1e-8)
     assert E == pytest.approx(-33.831693, abs=1e-5)
 
@@ -72,7 +76,9 @@ def test_z2_without_sz_constraint():
         flip = np.asarray(hi.states_to_numbers(-np.asarray(hi.all_states())))
         np.testing.assert_allclose(x[flip], (-1) ** q * x, atol=1e-8)
         evals.append(E)
-    assert min(evals) == pytest.approx(sp.sparse.linalg.eigsh(H.to_sparse(), k=1, which="SA")[0][0])
+    assert min(evals) == pytest.approx(
+        sp.sparse.linalg.eigsh(H.to_sparse(), k=1, which="SA")[0][0]
+    )
 
 
 def test_symmgroup_projector_action():
@@ -81,8 +87,11 @@ def test_symmgroup_projector_action():
     setup = {"Traslation": {"on": True, "subgroup": [0, 1]}, "Z2": {"on": True}}
     group = SymmGroup(setup, lattice_size=(2, 3), all_states=states)
     for q in [(0, 0, 0), (1, 2, 1), (0, 1, 0)]:
-        P_dense = np.asarray(group.get_irrep_projector(
-            group.get_unitary_representations(states), q, norm=True))
+        P_dense = np.asarray(
+            group.get_irrep_projector(
+                group.get_unitary_representations(states), q, norm=True
+            )
+        )
         P = group.get_irrep_projector_action(q)
         v = np.random.default_rng(0).standard_normal(states.shape[0]) + 0j
         np.testing.assert_allclose(np.asarray(P(v)), P_dense @ v, atol=1e-10)

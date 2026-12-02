@@ -62,7 +62,9 @@ def test_other_blocks_are_ignored_and_resolution_is_idempotent():
     s["selection"] = "nkARSampler"
     resolved = resolve_sampler_setup(s)
     assert resolved["n_chains_per_rank"] == 32
-    assert resolve_sampler_setup(resolve_sampler_setup(SETUP)) == resolve_sampler_setup(SETUP)
+    assert resolve_sampler_setup(resolve_sampler_setup(SETUP)) == resolve_sampler_setup(
+        SETUP
+    )
     assert SETUP["n_chains_per_rank"] == 32  # input not modified
 
 
@@ -79,11 +81,15 @@ def test_single_rule_without_initial_state_is_the_rule_itself():
     assert isinstance(sampler.rule, nk.sampler.rules.LocalRule)
 
 
-@pytest.mark.parametrize("rules,prules", [(["LocalRule"], [1.0]),
-                                          (["LocalRule", "InvertMagnetization"], [0.5, 0.5])])
+@pytest.mark.parametrize(
+    "rules,prules",
+    [(["LocalRule"], [1.0]), (["LocalRule", "InvertMagnetization"], [0.5, 0.5])],
+)
 def test_initial_state_is_applied(rules, prules):
     """M0: all chains start in the zero-magnetization sector."""
-    sampler = SamplerFactory(setup(rules=rules, prules=prules, initial_state="M0")).get_sampler(HI)
+    sampler = SamplerFactory(
+        setup(rules=rules, prules=prules, initial_state="M0")
+    ).get_sampler(HI)
     assert isinstance(sampler.rule, MultipleRules)
     assert sampler.rule.initial_state == "M0"
 
@@ -159,8 +165,12 @@ def energies(Runner, J, h, S_operators):
 def test_couplings_scale_by_4_fields_by_2(Runner):
     """S = sigma/2: two-spin terms scale by 1/4, one-spin terms by 1/2.
     Hence the old 'E / 4' was wrong whenever there are fields."""
-    np.testing.assert_allclose(energies(Runner, 1.0, 0.0, True), energies(Runner, 1.0, 0.0, False) / 4)
-    np.testing.assert_allclose(energies(Runner, 0.0, 1.0, True), energies(Runner, 0.0, 1.0, False) / 2)
+    np.testing.assert_allclose(
+        energies(Runner, 1.0, 0.0, True), energies(Runner, 1.0, 0.0, False) / 4
+    )
+    np.testing.assert_allclose(
+        energies(Runner, 0.0, 1.0, True), energies(Runner, 0.0, 1.0, False) / 2
+    )
     E_S = energies(Runner, 1.0, 0.7, True)[0]
     E_P = energies(Runner, 1.0, 0.7, False)[0]
     assert not np.isclose(E_S, E_P / 4)

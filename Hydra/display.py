@@ -49,7 +49,9 @@ def _sampler_panel(sampler_setup, n_samples, n_ranks):
         ("chunk_vstate", sampler_setup.get("chunk_vstate")),
         ("chunk_sampler", sampler_setup.get("chunk_sampler")),
     ]
-    return Panel(_kv_table(items, 2), title="[bold cyan]Sampler[/]", border_style=SIM_COLOR)
+    return Panel(
+        _kv_table(items, 2), title="[bold cyan]Sampler[/]", border_style=SIM_COLOR
+    )
 
 
 def _schedule_panel(schedule, ds_info):
@@ -86,7 +88,9 @@ def _optimizer_panel(optimizer_setup, vmc_setup):
     items += [("VMC", selection)]
     items += [(k, v) for k, v in (vmc_setup.get(selection) or {}).items()]
     return Panel(
-        _kv_table(items, 1), title="[bold cyan]Optimizer / VMC[/]", border_style=SIM_COLOR
+        _kv_table(items, 1),
+        title="[bold cyan]Optimizer / VMC[/]",
+        border_style=SIM_COLOR,
     )
 
 
@@ -115,7 +119,9 @@ def _nn_panel(nn_name, nn_evol_setup):
             load,
             " ".join(other),
         )
-    return Panel(table, title=f"[bold]NEURAL NETWORK ({nn_name})[/]", border_style=NN_COLOR)
+    return Panel(
+        table, title=f"[bold]NEURAL NETWORK ({nn_name})[/]", border_style=NN_COLOR
+    )
 
 
 def display_simulation_settings(

@@ -8,7 +8,6 @@ from Irreps.utils import _all_idx_combinations
 
 
 class SymmGroup:
-
     def __init__(self, setup, **kwargs):
 
         self.group, self.group_label = self.initialize_symmetries(setup, **kwargs)
@@ -33,7 +32,6 @@ class SymmGroup:
         group_label = []
 
         for symm_name, symm_setup in setup.items():
-
             if symm_setup["on"] == False:
                 continue
 
@@ -62,7 +60,6 @@ class SymmGroup:
             symm_character = symmetry.character(q_vector[i], n_vector[i])
             character *= symm_character
         return character
-    
 
     def _group_norm(self):
 
@@ -104,16 +101,15 @@ class SymmGroup:
         q_vector: List[int,],
         norm: bool = False,
     ) -> jax.typing.ArrayLike:
-    
+
         # assert (
         #     len(q_vector) == len(representations) == len(self.group)
-        # ), f"{len(q_vector)} != {len(representations)} != {len(self.group)} " 
+        # ), f"{len(q_vector)} != {len(representations)} != {len(self.group)} "
 
         dim = len(representations[0])
         nruter = jnp.zeros((dim, dim), dtype=complex)
 
         for n_vector in _all_idx_combinations(self.N_group):
-
             character = self._character(q_vector, n_vector)
             nruter_2 = jnp.eye(dim)
             for i, representation in enumerate(representations):

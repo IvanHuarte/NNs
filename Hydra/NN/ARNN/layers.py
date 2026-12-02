@@ -64,8 +64,16 @@ def conv_taps(in_shape, kernel, strides):
     """
     (Hi, Wi), (kh, kw), (sh, sw) = in_shape, kernel, strides
     lh, lw = (kh - 1) // 2, (kw - 1) // 2
-    r = (np.arange(Hi // sh)[:, None, None, None] * sh + np.arange(kh)[None, None, :, None] - lh) % Hi
-    c = (np.arange(Wi // sw)[None, :, None, None] * sw + np.arange(kw)[None, None, None, :] - lw) % Wi
+    r = (
+        np.arange(Hi // sh)[:, None, None, None] * sh
+        + np.arange(kh)[None, None, :, None]
+        - lh
+    ) % Hi
+    c = (
+        np.arange(Wi // sw)[None, :, None, None] * sw
+        + np.arange(kw)[None, None, None, :]
+        - lw
+    ) % Wi
     return (r * Wi + c).reshape(Hi // sh, Wi // sw, kh * kw)
 
 
@@ -109,7 +117,9 @@ class RankConv(nn.Module):
         k = k.reshape(kh * kw, C, F)
         Ho, Wo = Hi // self.strides[0], Wi // self.strides[1]
         if Hi * Wi * C * Ho * Wo * F <= DENSE_CONV_MAX:
-            A = jnp.asarray(conv_scatter((Hi, Wi), self.kernel, self.strides, mask), DTYPE)
+            A = jnp.asarray(
+                conv_scatter((Hi, Wi), self.kernel, self.strides, mask), DTYPE
+            )
             W = jnp.einsum("ptq,tcf->qcpf", A, k).reshape(Hi * Wi * C, Ho * Wo * F)
             out = jnp.dot(x.reshape(B, -1), W).reshape(B, Ho, Wo, F)
         else:
@@ -141,7 +151,9 @@ class RankDepthwiseConv(nn.Module):
         x = x.astype(DTYPE)
         A = jnp.asarray(conv_scatter((H, W), self.kernel_size, (1, 1), mask), DTYPE)
         Wd = jnp.einsum("ptq,tc->qpc", A, k.reshape(kh * kw, C))  # (Q, P, C)
-        return jnp.einsum("bqc,qpc->bpc", x.reshape(B, H * W, C), Wd).reshape(B, H, W, C)
+        return jnp.einsum("bqc,qpc->bpc", x.reshape(B, H * W, C), Wd).reshape(
+            B, H, W, C
+        )
 
 
 class MaskedAffinity(nn.Module):
@@ -207,9 +219,13 @@ class MaskedSelfAttention(nn.Module):
 
     @nn.compact
     def __call__(self, q, k, v, mask=None):
-        logits = jnp.matmul(q, jnp.swapaxes(k, -2, -1)) / jnp.sqrt(q.shape[-1]).astype(q.dtype)
+        logits = jnp.matmul(q, jnp.swapaxes(k, -2, -1)) / jnp.sqrt(q.shape[-1]).astype(
+            q.dtype
+        )
         if mask is not None:
-            logits = jnp.where(jnp.asarray(mask)[None, None], logits, jnp.asarray(NEG, logits.dtype))
+            logits = jnp.where(
+                jnp.asarray(mask)[None, None], logits, jnp.asarray(NEG, logits.dtype)
+            )
         return jnp.matmul(nn.softmax(logits, axis=-1), v)
 
 

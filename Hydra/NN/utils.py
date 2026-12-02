@@ -77,6 +77,7 @@ def upgrade_legacy_params(params):
         print(f"Legacy checkpoint: {n_upcast} single-precision leaves upcast to double")
     return params
 
+
 # Code meaning 'the whole network' in load instructions
 WHOLE_NETWORK_CODE = "A"
 
@@ -178,7 +179,6 @@ def preprocess_setup(setup: dict) -> dict:
     clean_setup = {}
 
     for k, v in setup.items():
-
         if isinstance(v, dict):
             v = preprocess_setup(v)
 
@@ -186,7 +186,6 @@ def preprocess_setup(setup: dict) -> dict:
             v = recursive_list_to_tuple(v)
 
         if "activation" in k:
-
             if all([type(act) in [str, int] for act in v]):
                 v = tuple([activation_dict[act] if act != 0 else 0 for act in v])
 
@@ -200,7 +199,6 @@ def make_setup_serializable(setup: dict) -> dict:
     clean_setup = {}
 
     for k, v in setup.items():
-
         if isinstance(v, dict):
             v = make_setup_serializable(v)
 
@@ -218,12 +216,11 @@ def insert_external_kwargs(setup: dict, external_args: dict):
     native in NN configurations or changes during simulations.
     """
 
-    # Add lattice_size to modules which natively need some extra 
+    # Add lattice_size to modules which natively need some extra
     # arguments created in the simulation
 
     if "module" in setup and "setup" in setup:
         for k, v in external_args.items():
-
             if setup["module"] in EXTERNAL_ARGS[k]:
                 setup["setup"][k] = v
 
@@ -260,7 +257,6 @@ def recursive_build_NN(template, storage, father="", depth=0):
         config["module"] = father
         config["setup"] = {}
         for i, (k, v) in enumerate(template.items()):
-
             if isinstance(v, dict):
                 config["setup"].update(
                     **{
@@ -274,9 +270,7 @@ def recursive_build_NN(template, storage, father="", depth=0):
 
     else:
         if isinstance(template, dict):
-
             if template:
-
                 for k, v in template.items():
                     config["module"] = k
                     config["setup"] = recursive_build_NN(
@@ -332,6 +326,7 @@ def recursive_build_symm_wrapper(template, storage, symm_wrapper, count=0, ar=Fa
 
     return config
 
+
 def unwrap_stage_setup(stage_setup):
     """
     Strip the main wrapper (NNWrapper/ARNNWrapper) and the symmetry
@@ -373,6 +368,7 @@ def main_wrapper(template, storage=None):
         return "ARNNWrapper"
     else:
         return "NNWrapper"
+
 
 def setup_from_template(template, storage, symm_wrappers):
 
@@ -465,7 +461,9 @@ CODE_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz"
 def code_char(i):
     """Single-char code of the i-th child: codes must stay prefix-free per level."""
     if i >= len(CODE_ALPHABET):
-        raise ValueError(f"path codes support at most {len(CODE_ALPHABET)} children per node")
+        raise ValueError(
+            f"path codes support at most {len(CODE_ALPHABET)} children per node"
+        )
     return CODE_ALPHABET[i]
 
 
@@ -486,7 +484,6 @@ def get_leafcode_dict(node, idx=""):
     items = sorted(zip(node.node_data()[1], node.children()), key=lambda kv: kv[0])
 
     for i, (k, v) in enumerate(items):
-
         if k in CODE_SKIP_LABELS:
             next_idx = idx
         else:
@@ -622,7 +619,6 @@ def print_architecture(tree, print_all=True, prefix="", is_last=True, wraps=None
                 print_architecture(data["_children"], print_all, prefix, is_last)
 
         else:
-
             # Is factory
             is_main = is_main_module(name)
             children = list(data["_children"].keys())
@@ -684,7 +680,6 @@ def change_module_attr(setup, changes):
     if all([key in ["module", "setup"] for key in setup.keys()]):
         new_setup["module"] = setup["module"]
         if setup["module"] in changes.keys():  # Then is a change_target
-
             if "_count" in changes[setup["module"]]:
                 if changes[setup["module"]]["_count"] != 0:
                     changes[setup["module"]]["_count"] += -1
@@ -701,7 +696,9 @@ def change_module_attr(setup, changes):
                 )
 
             if setup["module"] not in __all_single__:  # flux/symm wrapper: recurse
-                new_setup["setup"], changes = change_module_attr(new_setup["setup"], changes)
+                new_setup["setup"], changes = change_module_attr(
+                    new_setup["setup"], changes
+                )
 
         elif setup["module"] in __all_single__:  # Then is another simple module
             new_setup["setup"] = setup["setup"]
@@ -840,8 +837,12 @@ def load_from_artifact(artifact_path, checkpoint=0, tag="parameters"):
         tag = "checkpoint"
 
     path = artifact["_artifacts"][tag]
-    if not os.path.exists(path):  # results copied from another machine: artifacts sit next to the json
-        path = os.path.join(os.path.dirname(os.path.abspath(artifact_path)), os.path.basename(path))
+    if not os.path.exists(
+        path
+    ):  # results copied from another machine: artifacts sit next to the json
+        path = os.path.join(
+            os.path.dirname(os.path.abspath(artifact_path)), os.path.basename(path)
+        )
     data = load_pytree(path)
 
     return data
@@ -874,7 +875,9 @@ def resolve_best_orbax(path):
         folder = os.path.join(root, mode)
     while not os.path.isdir(os.path.join(folder, "parameters")):
         sub = subdirs(folder)
-        stages = sorted((x for x in sub if x.startswith("stage")), key=lambda x: int(x[5:]))
+        stages = sorted(
+            (x for x in sub if x.startswith("stage")), key=lambda x: int(x[5:])
+        )
         steps = sorted((x for x in sub if x.isdigit()), key=int)
         if not (stages or steps):
             raise FileNotFoundError(f"no saved best state in {folder}")

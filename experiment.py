@@ -45,7 +45,6 @@ hilbert = nk.hilbert.Spin(s=1 / 2, N=N, total_sz=None)
 model_factory = ModelFactory(size, config_cm)
 
 for params in model_factory.get_params():
-
     cm_model_setup = model_factory.get_setup()
     cm_model_name = model_factory.name
     sim_label = "".join(
@@ -75,39 +74,39 @@ for params in model_factory.get_params():
     H = cm.build_hamiltonian(hilbert, S_operators=S_operators)
     H_dense = H.to_dense()
 
-    configurations = hilbert.all_states()   
+    configurations = hilbert.all_states()
     n_configurations = configurations.shape[0]
 
     symmetries_config["Traslation"]["on"] = False
     symmetries_config["Cn"]["on"] = True
-    group = SymmGroup(
-        symmetries_config, 
-        lattice_size=size,
-        all_states=configurations
-    )
+    group = SymmGroup(symmetries_config, lattice_size=size, all_states=configurations)
     C2 = group.get_unitary_representations(configurations)
 
-    eigvals = {}    
+    eigvals = {}
     global_min = np.inf
     global_max = -np.inf
     ### Load Q
     print("Loading Q files")
-    irreps = [(0,0), (2,2), (0,2)]
+    irreps = [(0, 0), (2, 2), (0, 2)]
     Q = {}
     for i, q_vector in enumerate(irreps):
         print({q_vector})
-        
-        Q_k = np.loadtxt(folder_path + f"{sim_label}_irrep_{q_vector}_Qmatrix.txt", dtype=complex)
-        if q_vector in [(0,0), (size[0]//2,size[1]//2)]:
+
+        Q_k = np.loadtxt(
+            folder_path + f"{sim_label}_irrep_{q_vector}_Qmatrix.txt", dtype=complex
+        )
+        if q_vector in [(0, 0), (size[0] // 2, size[1] // 2)]:
             C2_k = (Q_k.T.conj() @ C2 @ Q_k).squeeze()
         else:
-            Q_mk = np.loadtxt(folder_path + f"{sim_label}_irrep_{q_vector[::-1]}_Qmatrix.txt", dtype=complex)
+            Q_mk = np.loadtxt(
+                folder_path + f"{sim_label}_irrep_{q_vector[::-1]}_Qmatrix.txt",
+                dtype=complex,
+            )
             Off_D = (Q_k.T.conj() @ C2 @ Q_mk).squeeze()
-            C2_k = np.block([
-                [np.zeros_like(Off_D), Off_D]
-                [Off_D.T.conj(), np.zeros_like(Off_D)]
-            ])
-        
+            C2_k = np.block(
+                [[np.zeros_like(Off_D), Off_D][Off_D.T.conj(), np.zeros_like(Off_D)]]
+            )
+
         print(f"Diagonalizing C2_k with shape: {C2_k.shape}")
         C2_evals, C2_evec = scipy.linalg.eigh(C2_k)
 
@@ -122,12 +121,14 @@ for params in model_factory.get_params():
             basis = Q_k @ V
             block = basis.conj().T @ H_dense @ basis
             eigvals[q_vect_C2] = sp.linalg.eigvalsh(block)
-            np.savetxt(folder_path + f"TC2_Spectrum_{sim_label}_irrep_{q_vect_C2}.txt", eigvals[q_vect_C2])
+            np.savetxt(
+                folder_path + f"TC2_Spectrum_{sim_label}_irrep_{q_vect_C2}.txt",
+                eigvals[q_vect_C2],
+            )
 
             print("E =", eigvals[q_vect_C2])
             global_min = min(global_min, eigvals[q_vect_C2].min())
             global_max = max(global_max, eigvals[q_vect_C2].max())
-
 
     # --- Figura 2: eigenvalues ---
     fig2, ax2 = plt.subplots(figsize=(20, 20))
@@ -155,7 +156,6 @@ for params in model_factory.get_params():
     ax2.hlines(global_min, -0.5, len(Q) - 0.5, linestyles="dashed", color="green")
     # ax2.set_ylim(global_min - 0.2 * span, global_max + 0.2 * span)
     ax2.set_ylim(global_min - 0.1 * span, -4.2)
-
 
     # Save manually
 

@@ -34,7 +34,6 @@ def plot_schedule_setup(ax, setup):
 
     cum_epoch = 0
     for i, (epo, mode, lr) in enumerate(zip(epochs, modes, lr_ins)):
-
         if i != 0:
             ax.axvline(cum_epoch, color="grey", linestyle="--", alpha=0.5)
 
@@ -157,7 +156,9 @@ def plot_training(
 
     def marks(axis, y):
         if best_step is not None:
-            axis.plot(steps[best_step], y[best_step], marker="o", ms=4, color=best_color)
+            axis.plot(
+                steps[best_step], y[best_step], marker="o", ms=4, color=best_color
+            )
         if checkpoints is not None:
             axis.plot(
                 steps[checkpoints], y[checkpoints], ls="", marker="o", ms=3, color="tan"
@@ -168,7 +169,12 @@ def plot_training(
     if E_global is not None:
         if hist.sigma is not None:
             ax_E.errorbar(
-                steps, hist.energy, yerr=hist.sigma, fmt="none", ecolor="r", label="E_stdev"
+                steps,
+                hist.energy,
+                yerr=hist.sigma,
+                fmt="none",
+                ecolor="r",
+                label="E_stdev",
             )
         ax_E.hlines(E_global, 0, x_end, color="green", label="ED global")
         if E_irrep is not None:
@@ -348,7 +354,11 @@ def checkpoint_callback(artifact, steps, energy, vscore, artifact_path=None):
         E_irrep=E_irrep,
         irrep=irrep,
         info=_info_text(
-            scaled("E_best"), results["time_exe"], E_global, E_irrep, results["best_step"]
+            scaled("E_best"),
+            results["time_exe"],
+            E_global,
+            E_irrep,
+            results["best_step"],
         ),
         schedule_setup=results.get("schedule_flat"),
         marker="o",

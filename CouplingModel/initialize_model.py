@@ -85,9 +85,9 @@ class ModelFactory:
                     "If there is no explicit name for coupling model parameters, "
                     "Oxalate params must have a 'couplings' key of length = 3"
                 )
-                assert (
-                    len(params["couplings"]) == 3
-                ), "Oxalate params must have a 'couplings' key of length = 3"
+                assert len(params["couplings"]) == 3, (
+                    "Oxalate params must have a 'couplings' key of length = 3"
+                )
 
         return params
 

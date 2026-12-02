@@ -47,10 +47,24 @@ REFS = HERE / "refs.json"
 CACHE_VERSION = 2  # bump when row() or trace_stats() change
 
 # modules that route or symmetrise others (Hydra/label_utils.FLUX_MODULES + wrappers)
-WRAPPERS = {"NNWrapper", "Z2", "Traslations", "Sequential", "Sequivariant",
-            "SingleModule", "SplitTraining", "Transversal"}
-HEAD_ABBR = {"OutputHead": "OH", "SiteHead": "SH", "MPSHead": "MPS", "DeepOutputHead": "DOH",
-             "ComplexHead": "CH", "SzaboOutput": "SzO"}
+WRAPPERS = {
+    "NNWrapper",
+    "Z2",
+    "Traslations",
+    "Sequential",
+    "Sequivariant",
+    "SingleModule",
+    "SplitTraining",
+    "Transversal",
+}
+HEAD_ABBR = {
+    "OutputHead": "OH",
+    "SiteHead": "SH",
+    "MPSHead": "MPS",
+    "DeepOutputHead": "DOH",
+    "ComplexHead": "CH",
+    "SzaboOutput": "SzO",
+}
 SKIP_DIRS = {".venv", ".git", "__pycache__", ".cache"}
 TRACE_WINDOW = 50
 
@@ -63,10 +77,20 @@ def find_results(dirs):
     out = []
     for d in dirs:
         for root, subdirs, files in os.walk(d):
-            subdirs[:] = [s for s in subdirs if s not in SKIP_DIRS
-                          and not s.endswith(".orbax") and not s.startswith("pytest-of")]
-            out += [os.path.join(root, f) for f in files
-                    if "results" in f and f.endswith(".json") and not f.endswith("_reeval.json")]
+            subdirs[:] = [
+                s
+                for s in subdirs
+                if s not in SKIP_DIRS
+                and not s.endswith(".orbax")
+                and not s.startswith("pytest-of")
+            ]
+            out += [
+                os.path.join(root, f)
+                for f in files
+                if "results" in f
+                and f.endswith(".json")
+                and not f.endswith("_reeval.json")
+            ]
     return sorted(os.path.abspath(p) for p in out)
 
 
@@ -112,11 +136,19 @@ def irrep_code(irrep, z2):
 
 def trace_stats(trace):
     """Best rolling mean of the energy in the last stage, first NaN step, number of stages."""
-    out = dict(E50=np.nan, vscore50=np.nan, nan_epoch=np.nan, stages=np.nan, trace_epochs=np.nan)
+    out = dict(
+        E50=np.nan,
+        vscore50=np.nan,
+        nan_epoch=np.nan,
+        stages=np.nan,
+        trace_epochs=np.nan,
+    )
     if not trace:
         return out
     try:
-        d = np.atleast_2d(np.loadtxt(trace))  # step stage local_step energy variance vscore
+        d = np.atleast_2d(
+            np.loadtxt(trace)
+        )  # step stage local_step energy variance vscore
     except ValueError:
         return out
     if d.size == 0 or d.shape[1] < 6:
@@ -126,7 +158,9 @@ def trace_stats(trace):
     out["stages"] = len(np.unique(d[:, 1]))
     out["trace_epochs"] = len(d)
     last = d[(d[:, 1] == d[-1, 1]) & ~bad & (d[:, 4] >= 0)]
-    if len(last):  # a diverging run samples energies far below the physical ones: drop them
+    if len(
+        last
+    ):  # a diverging run samples energies far below the physical ones: drop them
         med = np.median(last[:, 3])
         mad = np.median(np.abs(last[:, 3] - med))
         last = last[last[:, 3] >= med - 50 * mad]
@@ -156,17 +190,25 @@ def row(path):
 
     parts = Path(path).parts
     r["path"] = path
-    r["job"] = parts[parts.index(model) - 1] if model in parts else Path(path).parent.name
+    r["job"] = (
+        parts[parts.index(model) - 1] if model in parts else Path(path).parent.name
+    )
     r["host"] = next((h for h in ("cesga", "garmonegro") if h in path), "local")
     r["model"] = model
     if size:
         r["size"] = "x".join(map(str, size))
         r["L"] = size[0]
         r["N"] = int(np.prod(size))
-    r["system"] = f"{model} {r.get('size')} " + " ".join(f"{k}={v}" for k, v in sorted(params.items()))
+    r["system"] = f"{model} {r.get('size')} " + " ".join(
+        f"{k}={v}" for k, v in sorted(params.items())
+    )
 
     # network
-    r["name"] = re.sub(r"_stage\d+$", "", str(nn.get("name") or (a.get("model_NN") or {}).get("name", "")))
+    r["name"] = re.sub(
+        r"_stage\d+$",
+        "",
+        str(nn.get("name") or (a.get("model_NN") or {}).get("name", "")),
+    )
     mods = [m for m in modules(nn.get("setup")) if m not in WRAPPERS]
     r["net"] = mods[0] if mods else None
     r["head"] = HEAD_ABBR.get(mods[1], mods[1]) if len(mods) > 1 else None
@@ -221,7 +263,13 @@ def row(path):
         modes = json.load(open(side))
         primary = (res.get("keeper") or {}).get("primary")
         st = modes.get(primary) or next(iter(modes.values()))
-        r.update({f"{k}_re" if k != "E_err" else "E_re_err": v for k, v in st.items() if scalar(v) is not None})
+        r.update(
+            {
+                f"{k}_re" if k != "E_err" else "E_re_err": v
+                for k, v in st.items()
+                if scalar(v) is not None
+            }
+        )
     return r
 
 
@@ -271,7 +319,9 @@ def add_refs(df):
     if REFS.exists():
         for model, entries in json.load(open(REFS)).items():
             for ref in entries:
-                keys = {k: v for k, v in ref.items() if k not in ("E_site_spin", "source")}
+                keys = {
+                    k: v for k, v in ref.items() if k not in ("E_site_spin", "source")
+                }
                 if not all(k in df for k in keys):
                     continue
                 m = (df["model"] == model) & df["E_ref"].isna()
@@ -294,7 +344,11 @@ def names_in(expr):
     expr = re.sub(r"'[^']*'|\"[^\"]*\"", "''", expr)
     names = re.findall(r"`([^`]+)`", expr)
     expr = re.sub(r"`[^`]+`", "_", expr)
-    names += [n for n in re.findall(r"(?<![\w.])([A-Za-z_]\w*)(?!\s*\()", expr) if n not in KEYWORDS]
+    names += [
+        n
+        for n in re.findall(r"(?<![\w.])([A-Za-z_]\w*)(?!\s*\()", expr)
+        if n not in KEYWORDS
+    ]
     return list(dict.fromkeys(names))
 
 
@@ -315,7 +369,9 @@ def ensure(df, names):
                 vals.append(None)
         if not found:
             close = get_close_matches(name, [str(c) for c in df.columns], n=5)
-            raise KeyError(f"'{name}' is not a column nor a key of the JSONs. Close: {close}")
+            raise KeyError(
+                f"'{name}' is not a column nor a key of the JSONs. Close: {close}"
+            )
         df[name] = vals
         print(f"[index] '{name}' read from the JSONs ({found}/{len(df)} runs)")
     return df
@@ -323,7 +379,9 @@ def ensure(df, names):
 
 def column(df, expr):
     """A column, or an expression of columns (pandas eval): 'E_site_spin', '1/L**3'."""
-    ensure(df, [expr] if expr in df or not re.search(r"[^\w/]", expr) else names_in(expr))
+    ensure(
+        df, [expr] if expr in df or not re.search(r"[^\w/]", expr) else names_in(expr)
+    )
     return df[expr] if expr in df else df.eval(expr, engine="python")
 
 
@@ -338,10 +396,20 @@ def parse_where(expr, df):
     names = names_in(expr)
     ensure(df, names)
     expr = re.sub(r"(?<![<>=!~])=(?!=)", "==", expr)
-    expr = re.sub(r"([\w`]+)\s*~=\s*('[^']*'|\"[^\"]*\")", r"\1.astype('str').str.contains(\2, na=False)", expr)
+    expr = re.sub(
+        r"([\w`]+)\s*~=\s*('[^']*'|\"[^\"]*\")",
+        r"\1.astype('str').str.contains(\2, na=False)",
+        expr,
+    )
     for col in names:
-        if col in df and not pd.api.types.is_numeric_dtype(df[col]):  # text column (object or str)
-            expr = re.sub(rf"(?<![\w.])({re.escape(col)})\s*(==|!=)\s*(\d[\w.]*)", r"\1\2'\3'", expr)
+        if col in df and not pd.api.types.is_numeric_dtype(
+            df[col]
+        ):  # text column (object or str)
+            expr = re.sub(
+                rf"(?<![\w.])({re.escape(col)})\s*(==|!=)\s*(\d[\w.]*)",
+                r"\1\2'\3'",
+                expr,
+            )
     return expr
 
 
@@ -351,11 +419,15 @@ def select(df, where=None):
         return df.copy()
     expr = parse_where(where, df)
     try:
-        with warnings.catch_warnings():  # str.contains warns on regex groups: they are fine here
+        with (
+            warnings.catch_warnings()
+        ):  # str.contains warns on regex groups: they are fine here
             warnings.simplefilter("ignore", UserWarning)
             return df.query(expr, engine="python").copy()
     except Exception as e:
-        raise ValueError(f"--where {where!r} -> {expr!r}: {type(e).__name__}: {e}") from None
+        raise ValueError(
+            f"--where {where!r} -> {expr!r}: {type(e).__name__}: {e}"
+        ) from None
 
 
 def ordered(values):

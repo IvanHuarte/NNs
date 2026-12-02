@@ -97,8 +97,12 @@ MATMUL_PRECISIONS = ("default", "tensorfloat32", "highest", "float32", "bfloat16
 def set_matmul_precision(name="highest"):
     """Default precision of float32 matmuls/convolutions (see module doc)."""
     if name not in MATMUL_PRECISIONS:
-        raise ValueError(f"matmul_precision={name!r}, expected one of {MATMUL_PRECISIONS}")
-    jax.config.update("jax_default_matmul_precision", None if name == "default" else name)
+        raise ValueError(
+            f"matmul_precision={name!r}, expected one of {MATMUL_PRECISIONS}"
+        )
+    jax.config.update(
+        "jax_default_matmul_precision", None if name == "default" else name
+    )
     if name != "highest":
         print(f"[precision] float32 matmuls: {name} (TF32/bf16: inaccurate for NQS)")
     return name

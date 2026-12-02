@@ -34,7 +34,10 @@ def make_driver(seed=0):
     sampler = nk.sampler.MetropolisLocal(hi, n_chains=16)
     vstate = nk.vqs.MCState(sampler, nk.models.RBM(alpha=1), n_samples=256, seed=seed)
     driver = nk.driver.VMC_SR(
-        H.to_jax_operator(), nk.optimizer.Sgd(0.02), variational_state=vstate, diag_shift=0.01
+        H.to_jax_operator(),
+        nk.optimizer.Sgd(0.02),
+        variational_state=vstate,
+        diag_shift=0.01,
     )
     return H, vstate, driver
 
@@ -76,8 +79,13 @@ def expected_best(rec, mode, lo, hi, c=8.0, vmax=0.05):
 def test_modes_on_disk_and_restore(tmp_path):
     H, vstate, driver = make_driver()
     keeper = BestIterKeeper(
-        12, H, N, mode=MODES, orbax_path=str(tmp_path / "sim_best.orbax"),
-        save_every=3, start_fraction=-1.0,
+        12,
+        H,
+        N,
+        mode=MODES,
+        orbax_path=str(tmp_path / "sim_best.orbax"),
+        save_every=3,
+        start_fraction=-1.0,
     )
     rec = Recorder()
     driver.run(12, out=None, callback=[rec, keeper.update], show_progress=False)
@@ -90,9 +98,15 @@ def test_modes_on_disk_and_restore(tmp_path):
         path = keeper.best_path(mode, 0)
         # single stage: <root>/<mode>/{parameters, sampler_state, metrics}
         assert path == str(tmp_path / "sim_best.orbax" / mode)
-        assert sorted(os.listdir(path)) == ["_CHECKPOINT_METADATA", "metrics", "parameters", "sampler_state"] \
-            or {"metrics", "parameters", "sampler_state"} <= set(os.listdir(path))
-        assert json.load(open(os.path.join(path, "metrics", "metadata")))["step"] == step
+        assert sorted(os.listdir(path)) == [
+            "_CHECKPOINT_METADATA",
+            "metrics",
+            "parameters",
+            "sampler_state",
+        ] or {"metrics", "parameters", "sampler_state"} <= set(os.listdir(path))
+        assert (
+            json.load(open(os.path.join(path, "metrics", "metadata")))["step"] == step
+        )
         # restore puts exactly those parameters in the vstate
         keeper.restore(vstate, mode)
         assert np.allclose(flat(vstate.parameters), flat(rec.params[step]))
@@ -110,8 +124,14 @@ def test_modes_on_disk_and_restore(tmp_path):
 def test_stages_reset_and_keep_their_own_best(tmp_path):
     H, vstate, driver = make_driver(seed=1)
     keeper = BestIterKeeper(
-        10, H, N, mode=["best_energy", "best"], orbax_path=str(tmp_path / "s_best.orbax"),
-        save_every=100, start_fraction=-1.0, stage_epochs=[5, 5],
+        10,
+        H,
+        N,
+        mode=["best_energy", "best"],
+        orbax_path=str(tmp_path / "s_best.orbax"),
+        save_every=100,
+        start_fraction=-1.0,
+        stage_epochs=[5, 5],
     )
     rec = Recorder()
     driver.run(5, out=None, callback=[rec, keeper.update], show_progress=False)
@@ -126,7 +146,9 @@ def test_stages_reset_and_keep_their_own_best(tmp_path):
         assert s0["step"] == expected_best(rec, mode, 0, 5)
         assert s1["step"] == expected_best(rec, mode, 5, 10)
         assert 5 <= s1["step"] < 10
-        assert s0["path"].endswith(f"{mode}/stage0") and s1["path"].endswith(f"{mode}/stage1")
+        assert s0["path"].endswith(f"{mode}/stage0") and s1["path"].endswith(
+            f"{mode}/stage1"
+        )
         assert os.path.isdir(os.path.join(s0["path"], "parameters"))
         assert os.path.isdir(os.path.join(s1["path"], "parameters"))
     # the results use the last stage
@@ -137,7 +159,9 @@ def test_stages_reset_and_keep_their_own_best(tmp_path):
 def test_start_fraction_per_stage():
     """States before start_fraction * stage_epochs are ignored (but the first)."""
     H, vstate, driver = make_driver(seed=2)
-    keeper = BestIterKeeper(8, H, N, mode="always", start_fraction=0.5, stage_epochs=[8])
+    keeper = BestIterKeeper(
+        8, H, N, mode="always", start_fraction=0.5, stage_epochs=[8]
+    )
     driver.run(8, out=None, callback=[keeper.update], show_progress=False)
     keeper.finalize()
     assert keeper.trackers["always"].best["step"] == 7
@@ -149,7 +173,11 @@ def test_hydra_loads_from_best_tree(tmp_path):
     run_dir = tmp_path / "run" / "UUID_x"
     run_dir.mkdir(parents=True)
     keeper = BestIterKeeper(
-        6, H, N, mode=["best_vscore", "best"], orbax_path=str(run_dir / "lab_best.orbax"),
+        6,
+        H,
+        N,
+        mode=["best_vscore", "best"],
+        orbax_path=str(run_dir / "lab_best.orbax"),
         start_fraction=-1.0,
     )
     rec = Recorder()
@@ -165,7 +193,9 @@ def test_hydra_loads_from_best_tree(tmp_path):
     step = keeper.trackers["best"].best["step"]
     assert np.allclose(flat(params), flat(rec.params[step]))
     # explicit mode
-    p2 = load_from_file(str(run_dir / "lab_best.orbax" / "best_vscore"), tag="parameters")
+    p2 = load_from_file(
+        str(run_dir / "lab_best.orbax" / "best_vscore"), tag="parameters"
+    )
     s2 = keeper.trackers["best_vscore"].best["step"]
     assert np.allclose(flat(p2), flat(rec.params[s2]))
 
@@ -204,8 +234,16 @@ def test_best_energy_vscore_bound():
 
 def test_trace_file(tmp_path):
     H, vstate, driver = make_driver(seed=4)
-    keeper = BestIterKeeper(7, H, N, mode="best", orbax_path=str(tmp_path / "x_best.orbax"),
-                            save_every=3, start_fraction=-1.0, stage_epochs=[4, 3])
+    keeper = BestIterKeeper(
+        7,
+        H,
+        N,
+        mode="best",
+        orbax_path=str(tmp_path / "x_best.orbax"),
+        save_every=3,
+        start_fraction=-1.0,
+        stage_epochs=[4, 3],
+    )
     rec = Recorder()
     driver.run(4, out=None, callback=[rec, keeper.update], show_progress=False)
     keeper.new_stage(1)
@@ -214,7 +252,15 @@ def test_trace_file(tmp_path):
     data = np.loadtxt(tmp_path / "x_trace.txt")
     assert data.shape == (7, 6)
     assert list(data[:, 0]) == list(range(7))
-    assert list(data[:, 1]) == [0] * 4 + [1] * 3 and list(data[:, 2]) == [0, 1, 2, 3, 0, 1, 2]
+    assert list(data[:, 1]) == [0] * 4 + [1] * 3 and list(data[:, 2]) == [
+        0,
+        1,
+        2,
+        3,
+        0,
+        1,
+        2,
+    ]
     assert np.allclose(data[:, 3], rec.E)
 
 
@@ -248,8 +294,14 @@ def test_stage_end_recovery(tmp_path, case):
     if case == "nan":
         E[-3:] = np.nan
     keeper = BestIterKeeper(
-        n, H, N, mode=["best"], orbax_path=str(tmp_path / f"{case}_best.orbax"),
-        save_every=1000, start_fraction=0.1, stage_epochs=[n, n],
+        n,
+        H,
+        N,
+        mode=["best"],
+        orbax_path=str(tmp_path / f"{case}_best.orbax"),
+        save_every=1000,
+        start_fraction=0.1,
+        stage_epochs=[n, n],
         recover=False if case == "disabled" else None,
     )
     p0 = _fake_stage(keeper, vstate, E, var)
@@ -270,9 +322,17 @@ def test_invalid_states_never_kept(tmp_path):
     """Regression (cluster2, Nov 2026): NaN first step kept as best, best_vscore
     on an E=+300 eigenstate-like state, best_energy on a diverged E=-8e59."""
     H, vstate, _ = make_driver()
-    keeper = BestIterKeeper(6, H, N, mode=["best", "best_energy", "best_vscore"],
-                            orbax_path=str(tmp_path / "inv_best.orbax"), start_fraction=-1.0)
-    assert np.isfinite(keeper.E_bound) and keeper.E_bound >= 8  # Ising: sum ||h_k|| = 2N
+    keeper = BestIterKeeper(
+        6,
+        H,
+        N,
+        mode=["best", "best_energy", "best_vscore"],
+        orbax_path=str(tmp_path / "inv_best.orbax"),
+        start_fraction=-1.0,
+    )
+    assert (
+        np.isfinite(keeper.E_bound) and keeper.E_bound >= 8
+    )  # Ising: sum ||h_k|| = 2N
     E = [np.nan, -10.0, -10.3, 5.0, -1e60, -10.2]
     V = [np.nan, 0.5, 0.4, 1e-6, 1.0, 0.3]  # +5 has the lowest vscore of all
     _fake_stage(keeper, vstate, E, V)
@@ -284,7 +344,9 @@ def test_invalid_states_never_kept(tmp_path):
 
 def test_restore_without_valid_state(tmp_path):
     H, vstate, _ = make_driver()
-    keeper = BestIterKeeper(3, H, N, mode="best", orbax_path=str(tmp_path / "nan_best.orbax"))
+    keeper = BestIterKeeper(
+        3, H, N, mode="best", orbax_path=str(tmp_path / "nan_best.orbax")
+    )
     _fake_stage(keeper, vstate, [np.nan] * 3, [np.nan] * 3)
     keeper.finalize()
     assert keeper.restore(vstate) is vstate and np.isnan(keeper.best_state_energy)
@@ -293,8 +355,16 @@ def test_restore_without_valid_state(tmp_path):
 def test_overwrite_keeps_old_best_until_new_is_written(tmp_path):
     """Audit Nov 2026: force=True deleted the old best before the new one was written."""
     H, vstate, _ = make_driver()
-    keeper = BestIterKeeper(4, H, N, mode="best_energy", orbax_path=str(tmp_path / "s_best.orbax"),
-                            save_every=1000, start_fraction=-1.0, vscore_max=None)
+    keeper = BestIterKeeper(
+        4,
+        H,
+        N,
+        mode="best_energy",
+        orbax_path=str(tmp_path / "s_best.orbax"),
+        save_every=1000,
+        start_fraction=-1.0,
+        vscore_max=None,
+    )
     final = keeper._folder("best_energy", 0)
     _fake_stage(keeper, vstate, [-10.0], [0.1])
     keeper.flush(wait=True)
@@ -325,21 +395,42 @@ def test_best_energy_relative_variance_cap(tmp_path):
     E = [-10.0, -10.1, -10.2, -10.3, -10.4, -10.5, -11.0, -10.6]
     var = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 4.0, 1.0]  # step 6: spike
     for k, want in ((None, 6), (1.5, 7)):
-        keeper = BestIterKeeper(8, H, N, mode="best_energy", start_fraction=-1.0, vscore_max=None,
-                                variance_rel_max=k)
+        keeper = BestIterKeeper(
+            8,
+            H,
+            N,
+            mode="best_energy",
+            start_fraction=-1.0,
+            vscore_max=None,
+            variance_rel_max=k,
+        )
         _fake_stage(keeper, vstate, E, var)
         assert keeper.trackers["best_energy"].best["step"] == want
 
 
-@pytest.mark.parametrize("bounds", [dict(vscore_max=0.05), dict(vscore_max=None, variance_rel_max=1.5)])
+@pytest.mark.parametrize(
+    "bounds", [dict(vscore_max=0.05), dict(vscore_max=None, variance_rel_max=1.5)]
+)
 def test_best_vscore_ignores_variance_spike(tmp_path, bounds):
     """A variance spike with a spuriously low single-batch energy (start of a collapse) must neither
     become the best_vscore state nor move the energy front that best_vscore measures from
     (garmonegro 28812: E -286.46 with sigma^2 6632 replaced a sane state and stayed to the end)."""
     H, vstate, _ = make_driver()
     E = [-10.0, -10.05, -10.1, -10.1, -10.1, -10.1, -10.9, -10.1, -10.1]
-    var = [0.5, 0.5, 0.5, 0.4, 0.45, 0.45, 300.0, 0.45, 0.45]  # step 6: spike, then back to normal
-    keeper = BestIterKeeper(9, H, N, mode=["best_vscore", "best_energy"], start_fraction=-1.0, **bounds)
+    var = [
+        0.5,
+        0.5,
+        0.5,
+        0.4,
+        0.45,
+        0.45,
+        300.0,
+        0.45,
+        0.45,
+    ]  # step 6: spike, then back to normal
+    keeper = BestIterKeeper(
+        9, H, N, mode=["best_vscore", "best_energy"], start_fraction=-1.0, **bounds
+    )
     _fake_stage(keeper, vstate, E, var)
     assert keeper.trackers["best_vscore"].best["step"] == 3
     assert keeper.trackers["best_energy"].best["step"] != 6

@@ -22,8 +22,14 @@ def cell(v):
 
 
 def markdown(t):
-    lines = ["| " + " | ".join(t.columns) + " |", "|" + "|".join("---" for _ in t.columns) + "|"]
-    lines += ["| " + " | ".join(cell(v) for v in row) + " |" for row in t.itertuples(index=False)]
+    lines = [
+        "| " + " | ".join(t.columns) + " |",
+        "|" + "|".join("---" for _ in t.columns) + "|",
+    ]
+    lines += [
+        "| " + " | ".join(cell(v) for v in row) + " |"
+        for row in t.itertuples(index=False)
+    ]
     return "\n".join(lines)
 
 
@@ -37,8 +43,13 @@ def run(specs, sels):
         t = pd.DataFrame({c: column(sel, c) for c in use})
         if spec.get("sort"):
             key = spec["sort"]
-            t = t.assign(_k=column(sel, key.lstrip("-"))).sort_values(
-                "_k", ascending=not key.startswith("-"), na_position="last").drop(columns="_k")
+            t = (
+                t.assign(_k=column(sel, key.lstrip("-")))
+                .sort_values(
+                    "_k", ascending=not key.startswith("-"), na_position="last"
+                )
+                .drop(columns="_k")
+            )
         if spec.get("top"):
             t = t.head(int(spec["top"]))
         if len(specs) > 1:

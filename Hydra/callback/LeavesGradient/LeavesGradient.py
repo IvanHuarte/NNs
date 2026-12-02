@@ -57,7 +57,12 @@ DECADES, HALF = 3.0, 12  # ruler: ±3 decades around the median, 12 chars per si
 
 def _ruler(v, med):
     """'······│···●··': position of v relative to the median (log scale)."""
-    if not (isinstance(v, float) and math.isfinite(v)) or v <= 0 or not math.isfinite(med) or med <= 0:
+    if (
+        not (isinstance(v, float) and math.isfinite(v))
+        or v <= 0
+        or not math.isfinite(med)
+        or med <= 0
+    ):
         return " " * (2 * HALF + 1)
     x = math.log10(v / med) / DECADES
     i = HALF + int(round(max(-1.0, min(1.0, x)) * HALF))
@@ -76,7 +81,9 @@ def _f(v, fmt="{:.2e}"):
 class LeavesGradient:
     def __init__(self, setup, log_prefix=None):
         if "metrics" in setup:  # old "mean|std|max|min" setup
-            print("[LeavesGradient] 'metrics' is no longer used; see the module docstring")
+            print(
+                "[LeavesGradient] 'metrics' is no longer used; see the module docstring"
+            )
         self.do_each = int(setup.get("do_each", 50))
         self.depth = int(setup.get("depth", 2))
         self.jacobian = bool(setup.get("jacobian", True))
@@ -109,8 +116,11 @@ class LeavesGradient:
         self.step += 1
         # copy for the next report, taken after this one consumes the old copy
         prev = self.prev
-        self.prev = (jax.device_get(driver.state.parameters)
-                     if (self.step + 1) % self.do_each == 0 else None)
+        self.prev = (
+            jax.device_get(driver.state.parameters)
+            if (self.step + 1) % self.do_each == 0
+            else None
+        )
         if self.step % self.do_each != 0:
             return True
         vstate = driver.state
@@ -131,8 +141,13 @@ class LeavesGradient:
             v = r.get("rel_step", math.nan)
             return math.log10(v) if math.isfinite(v) and v > 0 else np.nan
 
-        self.history.append((self.step, self.stage,
-                             {"/".join(strip_wrappers(r["path"])): lg(r) for r in rows}))
+        self.history.append(
+            (
+                self.step,
+                self.stage,
+                {"/".join(strip_wrappers(r["path"])): lg(r) for r in rows},
+            )
+        )
         if self.show != "none":
             self.display(rows)
         return True
@@ -141,7 +156,9 @@ class LeavesGradient:
 
     def _outliers(self, rows):
         k = self.key
-        vals = sorted(r[k] for r in rows if math.isfinite(r.get(k, math.nan)) and r[k] > 0)
+        vals = sorted(
+            r[k] for r in rows if math.isfinite(r.get(k, math.nan)) and r[k] > 0
+        )
         med = vals[len(vals) // 2] if vals else math.nan
         out = []
         for r in rows:
@@ -171,16 +188,29 @@ class LeavesGradient:
         from rich.table import Table
 
         console = Console()
-        cols = [("nº", "size", "{:d}"), ("|θ|", "theta", "{:.2e}"), ("|dp|/|θ|", "rel", "{:.2e}")]
+        cols = [
+            ("nº", "size", "{:d}"),
+            ("|θ|", "theta", "{:.2e}"),
+            ("|dp|/|θ|", "rel", "{:.2e}"),
+        ]
         if self.key == "rel_step":
             cols.append(("|Δθ|/|θ|", "rel_step", "{:.2e}"))
         if self.jacobian:
-            cols += [("|O_re|", "o_re", "{:.2e}"), ("|O_im|", "o_im", "{:.2e}"), ("muertos", "dead", "{:.0%}")]
+            cols += [
+                ("|O_re|", "o_re", "{:.2e}"),
+                ("|O_im|", "o_im", "{:.2e}"),
+                ("muertos", "dead", "{:.0%}"),
+            ]
         outliers, med = self._outliers(rows)
         name = "|Δθ|/|θ|" if self.key == "rel_step" else "|dp|/|θ|"
 
         def table(title):
-            t = Table(title=title, box=box.SIMPLE_HEAD, header_style="bold cyan", title_justify="left")
+            t = Table(
+                title=title,
+                box=box.SIMPLE_HEAD,
+                header_style="bold cyan",
+                title_justify="left",
+            )
             t.add_column("módulo / hoja")
             for h, _, _ in cols:
                 t.add_column(h, justify="right")
@@ -190,20 +220,32 @@ class LeavesGradient:
         if self.show == "tree":
             depth = self.depth if self.depth > 0 else 99
             mods, total = aggregate(rows, depth, self.codes)
-            t = table(f"LeavesGradient · step {self.step} · stage {self.stage} · mediana {name} {_f(med)}")
+            t = table(
+                f"LeavesGradient · step {self.step} · stage {self.stage} · mediana {name} {_f(med)}"
+            )
             for m in mods + [dict(total, label="TOTAL")]:
-                t.add_row(escape(m["label"]), *(_f(m.get(k), f) for _, k, f in cols), _ruler(m.get(self.key), med),
-                          style="bold" if m.get("label") == "TOTAL" else None)
+                t.add_row(
+                    escape(m["label"]),
+                    *(_f(m.get(k), f) for _, k, f in cols),
+                    _ruler(m.get(self.key), med),
+                    style="bold" if m.get("label") == "TOTAL" else None,
+                )
             console.print(t)
         if outliers:
             t = table(f"Hojas atípicas (factor {self.outlier:g})")
             t.add_column("motivo", style="yellow")
             for r, why in outliers:
-                t.add_row(escape("/".join(strip_wrappers(r["path"]))), *(_f(r.get(k), f) for _, k, f in cols),
-                          _ruler(r.get(self.key), med), why)
+                t.add_row(
+                    escape("/".join(strip_wrappers(r["path"]))),
+                    *(_f(r.get(k), f) for _, k, f in cols),
+                    _ruler(r.get(self.key), med),
+                    why,
+                )
             console.print(t)
         elif self.show == "outliers":
-            console.print(f"[green]LeavesGradient step {self.step}: ninguna hoja atípica[/]")
+            console.print(
+                f"[green]LeavesGradient step {self.step}: ninguna hoja atípica[/]"
+            )
 
     def save_heatmap(self, path):
         import matplotlib.pyplot as plt
@@ -218,12 +260,23 @@ class LeavesGradient:
         for j, (_, _, d) in enumerate(self.history):
             for i, k in enumerate(leaves):
                 data[i, j] = d.get(k, np.nan)
-        np.savez(path.replace("_heatmap.png", ".npz"), steps=np.array(steps), leaves=np.array(leaves), log10_rel=data)
+        np.savez(
+            path.replace("_heatmap.png", ".npz"),
+            steps=np.array(steps),
+            leaves=np.array(leaves),
+            log10_rel=data,
+        )
 
         h = max(4.0, 0.18 * len(leaves) + 1.5)
         fig, ax = plt.subplots(figsize=(12, min(h, 60)))
-        im = ax.imshow(data, aspect="auto", cmap="viridis", interpolation="nearest",
-                       extent=(-0.5, len(steps) - 0.5, len(leaves) - 0.5, -0.5))
+        im = ax.imshow(
+            data,
+            aspect="auto",
+            cmap="viridis",
+            interpolation="nearest",
+            extent=(-0.5, len(steps) - 0.5, len(leaves) - 0.5, -0.5),
+        )
+
         def short(k):
             p = k.split("/")
             return k if len(p) <= 3 else p[0] + "/…/" + "/".join(p[-2:])

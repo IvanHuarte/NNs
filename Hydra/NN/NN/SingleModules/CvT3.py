@@ -45,7 +45,6 @@ FFN_OUTS = ("act_ln", "linear")
 
 
 class ConvProjectionBlock(nn.Module):
-
     channels: int
     n_heads: int = 1
     kernel: tuple = (3, 3)
@@ -62,11 +61,15 @@ class ConvProjectionBlock(nn.Module):
         if self.norm not in NORMS:
             raise ValueError(f"CvT3 norm={self.norm!r}, expected one of {NORMS}")
         if self.ffn_out not in FFN_OUTS:
-            raise ValueError(f"CvT3 ffn_out={self.ffn_out!r}, expected one of {FFN_OUTS}")
+            raise ValueError(
+                f"CvT3 ffn_out={self.ffn_out!r}, expected one of {FFN_OUTS}"
+            )
         act = ACTIVATIONS[self.ffn_act]
         x_res = x
         if self.norm == "pre":
-            x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_pre_attn")(x)
+            x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_pre_attn")(
+                x
+            )
         # print(f"Begging ConvProjectionBlock")
         # print(f"Input shape: {x.shape}")
 
@@ -74,9 +77,9 @@ class ConvProjectionBlock(nn.Module):
         # x (B,H,W,Ch_in)
 
         B = x.shape[0]
-        assert (
-            self.channels % self.n_heads == 0
-        ), "Channels must be divisible by the number of heads"
+        assert self.channels % self.n_heads == 0, (
+            "Channels must be divisible by the number of heads"
+        )
         head_dim = self.channels // self.n_heads
 
         Q = DepthPointwiseConv(
@@ -126,7 +129,9 @@ class ConvProjectionBlock(nn.Module):
 
         if self.norm == "pre":
             x = x_res + attention
-            x_in = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_pre_ffn")(x)
+            x_in = nn.LayerNorm(
+                dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_pre_ffn"
+            )(x)
         else:  # mixed / post: post-norm of the attention residual
             x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE)(x + attention)
             x_in = x
@@ -147,7 +152,9 @@ class ConvProjectionBlock(nn.Module):
 
         x = x + x_ffn
         if self.norm == "post":
-            x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_post_ffn")(x)
+            x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_post_ffn")(
+                x
+            )
         return x
 
 
@@ -248,7 +255,6 @@ class CvT3(nn.Module):
 
         n_stages = len(self.n_CP_blocks)
         for i in range(n_stages):
-
             x = StageBlock(
                 n_CP_blocks=self.n_CP_blocks[i],
                 channels=self.channels[i],

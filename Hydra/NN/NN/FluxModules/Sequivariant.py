@@ -90,14 +90,18 @@ class Sequivariant(nn.Module):
         log_psi = self._project(xt).reshape(len(shifts), B, -1)  # (T, B, 1)
 
         phases = jnp.array(
-            [2 * jnp.pi * (self.irrep[0] * ty / Ly + self.irrep[1] * tx / Lx)
-             for ty, tx in shifts]
+            [
+                2 * jnp.pi * (self.irrep[0] * ty / Ly + self.irrep[1] * tx / Lx)
+                for ty, tx in shifts
+            ]
         )[:, None, None]
         return logsumexp_cplx(log_psi - 1j * phases, axis=0)
 
     def _project(self, x: jnp.ndarray) -> jnp.ndarray:
         if self.phase_mode not in PHASE_MODES:
-            raise ValueError(f"phase_mode={self.phase_mode!r}, expected one of {PHASE_MODES}")
+            raise ValueError(
+                f"phase_mode={self.phase_mode!r}, expected one of {PHASE_MODES}"
+            )
 
         for module in self.SeqV[:-1]:
             x = module(x)
@@ -132,7 +136,6 @@ class Sequivariant(nn.Module):
         )
 
         return log_psi_k
-
 
     def _project_sites(self, F: jnp.ndarray, grid: tuple[int, int]) -> jnp.ndarray:
         """log sum_r chi_k(r) exp(F_r) for per-site log-amplitudes F (B, H, W)."""
@@ -171,7 +174,7 @@ class SequivariantX(nn.Module):
 
         # Get Theta_K
         z = (characters * x[..., 0].astype(jnp.complex128)).sum(axis=(1, 2))
-        z_safe_point = jnp.broadcast_to(jnp.array([1.0 +1.0j], dtype=z.dtype), z.shape)
+        z_safe_point = jnp.broadcast_to(jnp.array([1.0 + 1.0j], dtype=z.dtype), z.shape)
         z_safe = jnp.where(jnp.abs(z) < self.eps, z_safe_point, z)
         phase_k = _angle(z_safe)[:, None]  # phase_k = (B, 1)
 

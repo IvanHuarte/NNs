@@ -4,9 +4,10 @@ import jax.numpy as jnp
 import netket as nk
 import numpy as np
 import matplotlib
-matplotlib.rcParams['agg.path.chunksize'] = 10000
-matplotlib.rcParams['path.simplify'] = True
-matplotlib.rcParams['path.simplify_threshold'] = 1.0
+
+matplotlib.rcParams["agg.path.chunksize"] = 10000
+matplotlib.rcParams["path.simplify"] = True
+matplotlib.rcParams["path.simplify_threshold"] = 1.0
 import matplotlib.pyplot as plt
 import matplotlib.colors as colors
 import seaborn as sns
@@ -43,7 +44,6 @@ for size in sizes:
     model_factory = ModelFactory(size, config)
 
     for params in model_factory.get_params():
-
         cm_model_setup = model_factory.get_setup()
         cm_model_name = model_factory.name
         sim_label = "".join(
@@ -70,7 +70,9 @@ for size in sizes:
         cm_model = model_factory.get_model()
         cm, S_operators = cm_model.cm, model_factory.S_operators
 
-        E_ED, x_ED = cm.exact_energy_lanczos(hilbert, k=10, eigenstates=True, S_operators=S_operators)
+        E_ED, x_ED = cm.exact_energy_lanczos(
+            hilbert, k=10, eigenstates=True, S_operators=S_operators
+        )
 
         sort_idx = np.argsort(E_ED)
         E_ED = E_ED[sort_idx]

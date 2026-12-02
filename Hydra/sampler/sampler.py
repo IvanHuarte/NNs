@@ -39,14 +39,15 @@ def resolve_sampler_setup(setup, verbose=False):
         if isinstance(v, dict):  # e.g. metropolis["sampler"] (rules)
             continue
         if verbose and k in setup and setup[k] != v:
-            print(f"[Sampler] '{selection}' sets {k} = {v} (general value {setup[k]} ignored)")
+            print(
+                f"[Sampler] '{selection}' sets {k} = {v} (general value {setup[k]} ignored)"
+            )
         resolved[k] = v
 
     return resolved
 
 
 class SamplerFactory:
-
     def __init__(self, setup, **kwargs):
         self.setup = resolve_sampler_setup(setup)
         self.kwargs = kwargs
@@ -55,7 +56,6 @@ class SamplerFactory:
 
         self.rules = []
         for rule_name in self.setup["metropolis"]["sampler"]["rules"]:
-
             raw_rule = RULES[rule_name]
 
             if rule_name == "ExchangeJ1J2":

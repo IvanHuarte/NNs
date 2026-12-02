@@ -19,6 +19,7 @@ def clip_local_energies(e, k):
     real and imaginary parts separately. Heavy-tailed local energies (configurations where |psi| is too small
     for its neighbours, rarely sampled) otherwise dominate the SR forces of single epochs.
     """
+
     def clip(v):
         c = jnp.median(v)
         d = jnp.mean(jnp.abs(v - c))
@@ -40,15 +41,25 @@ def anneal_temperature(anneal, step):
 @partial(jax.jit, static_argnums=0)
 def _jvp_logpsi(apply_fun, params, model_state, dp, x):
     """O dp on a batch of samples (forward-mode jvp of log psi); compiled once per shape."""
-    return jax.jvp(lambda p: apply_fun({"params": p, **model_state}, x), (params,), (dp,))[1]
+    return jax.jvp(
+        lambda p: apply_fun({"params": p, **model_state}, x), (params,), (dp,)
+    )[1]
 
 
 def fisher_norm(apply_fun, params, model_state, samples, dp, chunk=128):
     """q = <|delta log psi - <delta log psi>|^2> over the samples for the step dp (delta log psi = O dp, one
     forward-mode jvp): the change of the state a natural-gradient step makes (Fubini-Study / Fisher norm)."""
-    dp = jax.tree_util.tree_map(lambda d, p: (d.real if not jnp.iscomplexobj(p) else d).astype(p.dtype), dp, params)
-    d = jnp.concatenate([_jvp_logpsi(apply_fun, params, model_state, dp, samples[i:i + chunk])
-                         for i in range(0, samples.shape[0], chunk)])
+    dp = jax.tree_util.tree_map(
+        lambda d, p: (d.real if not jnp.iscomplexobj(p) else d).astype(p.dtype),
+        dp,
+        params,
+    )
+    d = jnp.concatenate(
+        [
+            _jvp_logpsi(apply_fun, params, model_state, dp, samples[i : i + chunk])
+            for i in range(0, samples.shape[0], chunk)
+        ]
+    )
     d = d - jnp.mean(d)
     return float(jnp.mean(jnp.abs(d) ** 2))
 
@@ -72,8 +83,12 @@ class VMC_SR_netket(nk.driver.VMC_SR):
     _eloc_clip: float | None = struct.field(serialize=False, default=None)
     _anneal: dict | None = struct.field(serialize=False, default=None)
     _trust: dict | None = struct.field(pytree_node=False, serialize=False, default=None)
-    _q_hist: list | None = struct.field(pytree_node=False, serialize=False, default=None)
-    trust_info: dict | None = struct.field(pytree_node=False, serialize=False, default=None)
+    _q_hist: list | None = struct.field(
+        pytree_node=False, serialize=False, default=None
+    )
+    trust_info: dict | None = struct.field(
+        pytree_node=False, serialize=False, default=None
+    )
 
     def __init__(
         self,
@@ -119,8 +134,13 @@ class VMC_SR_netket(nk.driver.VMC_SR):
     def _trust_region(self, dp):
         t = self._trust
         st = self.state
-        q = fisher_norm(st._apply_fun, st.parameters, st.model_state,
-                        st.samples.reshape(-1, st.samples.shape[-1]), dp)
+        q = fisher_norm(
+            st._apply_fun,
+            st.parameters,
+            st.model_state,
+            st.samples.reshape(-1, st.samples.shape[-1]),
+            dp,
+        )
         hist = self._q_hist
         scale = 1.0
         if len(hist) >= int(t.get("warmup", 20)):
@@ -129,7 +149,7 @@ class VMC_SR_netket(nk.driver.VMC_SR):
                 scale = (cap / q) ** 0.5
                 dp = jax.tree_util.tree_map(lambda x: x * scale, dp)
         hist.append(q)
-        del hist[:-int(t.get("window", 50))]
+        del hist[: -int(t.get("window", 50))]
         self.trust_info = {"q": q, "scale": scale}
         return dp
 
@@ -151,7 +171,9 @@ class VMC_SR_netket(nk.driver.VMC_SR):
                 e = clip_local_energies(e, self._eloc_clip)
             return e
 
-        state.local_estimators = modified  # the instance attribute shadows the method for this call only
+        state.local_estimators = (
+            modified  # the instance attribute shadows the method for this call only
+        )
         try:
             _, dp = super().compute_loss_and_update()
         finally:

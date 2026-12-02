@@ -47,7 +47,9 @@ def nonzero_params(model):
     params = model.init(jax.random.PRNGKey(0), jnp.ones((1, N)))
     leaves, tree = jax.tree_util.tree_flatten(params)
     keys = jax.random.split(jax.random.PRNGKey(1), len(leaves))
-    leaves = [x + 0.3 * jax.random.normal(k, x.shape, x.dtype) for x, k in zip(leaves, keys)]
+    leaves = [
+        x + 0.3 * jax.random.normal(k, x.shape, x.dtype) for x, k in zip(leaves, keys)
+    ]
     return jax.tree_util.tree_unflatten(tree, leaves)
 
 

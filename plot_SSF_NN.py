@@ -110,12 +110,10 @@ E_ED = artifact["results"]["E_ED"]
 error = artifact["results"]["error"]
 
 if ssf_ED_path is not None:
-
     SSF_ED = np.loadtxt(ssf_ED_path)
     plots_ssf.append(SSF_ED)
 
     if plot_error:
-
         SSF_label.append("Error")
         SSF_error = np.abs(SSF - SSF_ED) / np.abs(SSF_ED)
         plots_ssf.append(SSF_error)
@@ -180,12 +178,11 @@ for j, SSF in enumerate(plots_ssf):
     plt.title(r"$%s\quad%s$" % (title, SSF_label[j]), fontsize=8)
 
     if j == 0:
-
         if E_ED is None:
             ax.text(
                 -0.1,
                 -0.18,
-                f"                 OPT\nEnergy: {E_best:3.4f} \nE/N:    {E_best/np.prod(size):3.4f}",
+                f"                 OPT\nEnergy: {E_best:3.4f} \nE/N:    {E_best / np.prod(size):3.4f}",
                 transform=ax.transAxes,
                 fontsize=8,
                 bbox=dict(facecolor="white", alpha=0.4),
@@ -194,7 +191,7 @@ for j, SSF in enumerate(plots_ssf):
             ax.text(
                 -0.1,
                 -0.18,
-                f"                 OPT            ED            error \nEnergy: {E_best:3.5f}   {E_ED:3.5f}   {error:3.3e} \nE/N:      {E_best/np.prod(size):3.5f}   {E_ED/np.prod(size):3.5f}   {error/np.prod(size):.3e}",
+                f"                 OPT            ED            error \nEnergy: {E_best:3.5f}   {E_ED:3.5f}   {error:3.3e} \nE/N:      {E_best / np.prod(size):3.5f}   {E_ED / np.prod(size):3.5f}   {error / np.prod(size):.3e}",
                 transform=ax.transAxes,
                 fontsize=8,
                 bbox=dict(facecolor="white", alpha=0.4),
@@ -205,7 +202,7 @@ for j, SSF in enumerate(plots_ssf):
         ax.text(
             -0.1,
             -0.18,
-            f"                 ED\nEnergy: {E_ED:3.4f} \nE/N:      {E_ED/np.prod(size):3.4f}",
+            f"                 ED\nEnergy: {E_ED:3.4f} \nE/N:      {E_ED / np.prod(size):3.4f}",
             transform=ax.transAxes,
             fontsize=8,
             bbox=dict(facecolor="white", alpha=0.4),
@@ -215,7 +212,7 @@ for j, SSF in enumerate(plots_ssf):
         ax.text(
             -0.1,
             -0.18,
-            f"                  OPT           ED           error \nEnergy: {E_best:3.5f}  {E_ED:3.5f}  {error:3.3e} \nE/N:      {E_best/np.prod(size):.5f}   {E_ED/np.prod(size):.5f}   {error/np.prod(size):.3e}",
+            f"                  OPT           ED           error \nEnergy: {E_best:3.5f}  {E_ED:3.5f}  {error:3.3e} \nE/N:      {E_best / np.prod(size):.5f}   {E_ED / np.prod(size):.5f}   {error / np.prod(size):.3e}",
             transform=ax.transAxes,
             fontsize=8,
             bbox=dict(facecolor="white", alpha=0.4),

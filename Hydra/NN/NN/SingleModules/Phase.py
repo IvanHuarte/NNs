@@ -10,7 +10,6 @@ DTYPE = jnp.float64
 
 
 class CNNPh(nn.Module):
-
     lattice_size: Tuple
     channels: int
     use_bias: bool = False
@@ -89,7 +88,6 @@ class EDPPh(nn.Module):
 
 
 class CNNClsf(nn.Module):
-
     lattice_size: Tuple
     channels: Tuple
     n_classes: int = 2
@@ -102,7 +100,6 @@ class CNNClsf(nn.Module):
         x = x_in.reshape(-1, *self.lattice_size, 1)
 
         for C in self.channels:
-
             x = nn.Conv(
                 features=C,
                 kernel_size=kernel,
@@ -132,7 +129,6 @@ class CNNClsf(nn.Module):
 
 
 class CNNbinClsf(nn.Module):
-
     lattice_size: Tuple
     channels: Tuple
     marshall: bool = False
@@ -146,7 +142,6 @@ class CNNbinClsf(nn.Module):
         x = x_in.reshape(-1, *self.lattice_size, 1)
 
         for C in self.channels:
-
             x = nn.Conv(
                 features=C,
                 kernel_size=kernel,
@@ -187,7 +182,6 @@ class CNNbinClsf(nn.Module):
 
 
 class CNNSzabo(nn.Module):
-
     lattice_size: Tuple
     channels: int
     use_bias: bool = False

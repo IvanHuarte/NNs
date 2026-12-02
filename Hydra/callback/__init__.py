@@ -78,7 +78,11 @@ def Callback(
     if sim_config is not None:
         from Hydra.label_utils import make_title
 
-        title = make_title(sim_config["CM"], sim_config["NN"]["name"]).replace("Callback", "").strip()
+        title = (
+            make_title(sim_config["CM"], sim_config["NN"]["name"])
+            .replace("Callback", "")
+            .strip()
+        )
 
     if config.get("energy_plot"):
         print("Adding EnergyPlotter")

@@ -44,14 +44,12 @@ symmetries_config = config["symmetries"]
 sizes = config_cm["sizes"]
 
 for size in sizes:
-
     N = int(jnp.prod(jnp.array(size)))
     hilbert = nk.hilbert.Spin(s=1 / 2, N=N, total_sz=None)
 
     model_factory = ModelFactory(size, config_cm)
 
     for params in model_factory.get_params():
-
         q_idx_generator = config["calc_irreps"]
         if q_idx_generator is not None:
             q_idx_generator = [tuple(irrep) for irrep in q_idx_generator]

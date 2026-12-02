@@ -127,7 +127,6 @@ art_label = ["OPT", "ED"]
 artifact["_artifacts"]["SSF"] = {}
 
 for i, corr in enumerate(correlations_list):
-
     print(SSF_label[i])
     SSF = calculate_structure_factor(corr, graph, direct_qs, qs_mapping, N_Q_A, N_Q_B)
     np.savetxt(write + files[i], SSF)

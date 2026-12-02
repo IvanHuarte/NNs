@@ -27,8 +27,10 @@ def site_matrices(params, x, D, n):
     p = jax.tree.map(lambda a: np.asarray(a, np.float64), params["params"])
     x = np.asarray(x, np.float64)
     mu = x.mean(-1, keepdims=True)
-    var = np.maximum((x ** 2).mean(-1, keepdims=True) - mu ** 2, 0.0)
-    y = (x - mu) / np.sqrt(var + 1e-6) * p["LayerNorm_0"]["scale"] + p["LayerNorm_0"]["bias"]
+    var = np.maximum((x**2).mean(-1, keepdims=True) - mu**2, 0.0)
+    y = (x - mu) / np.sqrt(var + 1e-6) * p["LayerNorm_0"]["scale"] + p["LayerNorm_0"][
+        "bias"
+    ]
     k, b = p["CDense_0"]["ckernel"], p["CDense_0"]["cbias"]
     m = y @ (k[..., 0] + 1j * k[..., 1]) + (b[:, 0] + 1j * b[:, 1])
     return m.reshape(*x.shape[:3], n, D, D) + np.eye(D)
@@ -71,7 +73,9 @@ def head_and_params(grid, D, n, scale, seed=0, B=4, C=5):
 @pytest.mark.parametrize("D", [1, 2, 4])
 @pytest.mark.parametrize("grid", [(2, 2), (2, 3), (3, 3)])
 def test_matches_brute_force(grid, D, n):
-    head, p, x = head_and_params(grid, D, n, scale=1.0)  # A far from 1: the order of the products matters
+    head, p, x = head_and_params(
+        grid, D, n, scale=1.0
+    )  # A far from 1: the order of the products matters
     out = head.apply(p, x)
     assert out.shape == (x.shape[0], 1)
     assert same_log(out, reference_log_psi(p, x, D, n), tol=1e-9)
@@ -83,7 +87,9 @@ def test_invariant_under_every_grid_translation(grid):
     ref = head.apply(p, x)
     for dy in range(grid[0]):
         for dx in range(grid[1]):
-            assert same_log(head.apply(p, jnp.roll(x, (dy, dx), axis=(1, 2))), ref, tol=1e-9)
+            assert same_log(
+                head.apply(p, jnp.roll(x, (dy, dx), axis=(1, 2))), ref, tol=1e-9
+            )
 
 
 @pytest.mark.parametrize("n", [1, 2])
@@ -112,7 +118,12 @@ def test_long_path_is_stable(scale):
         precision.set_network_dtype("float64")
     assert low.dtype == jnp.complex64 and np.all(np.isfinite(np.asarray(low)))
     # same float32-rounded inputs in float64: what is left is the float32 arithmetic
-    ref32 = reference_log_psi(jax.tree.map(lambda a: a.astype(jnp.float64), p32), x32.astype(jnp.float64), 4, 2)
+    ref32 = reference_log_psi(
+        jax.tree.map(lambda a: a.astype(jnp.float64), p32),
+        x32.astype(jnp.float64),
+        4,
+        2,
+    )
     assert same_log(low, ref32, tol=2e-4)
 
 
@@ -125,18 +136,29 @@ def test_gradient_matches_finite_differences_of_the_definition():
     rng = np.random.default_rng(5)
     for _ in range(3):
         v = jax.tree.map(lambda a: rng.standard_normal(a.shape), p)
-        dot = lambda g: sum(float(jnp.vdot(a, b)) for a, b in zip(jax.tree.leaves(g), jax.tree.leaves(v)))
+        dot = lambda g: sum(
+            float(jnp.vdot(a, b))
+            for a, b in zip(jax.tree.leaves(g), jax.tree.leaves(v))
+        )
         h = 1e-6
-        f = lambda t: reference_log_psi(jax.tree.map(lambda a, b: a + t * b, p, v), x, 3, 2)
+        f = lambda t: reference_log_psi(
+            jax.tree.map(lambda a, b: a + t * b, p, v), x, 3, 2
+        )
         d = f(h) - f(-h)
         d = (d.real + 1j * ((d.imag + np.pi) % (2 * np.pi) - np.pi)).sum() / (2 * h)
-        np.testing.assert_allclose([dot(g_re), dot(g_im)], [d.real, d.imag], rtol=1e-6, atol=1e-8)
+        np.testing.assert_allclose(
+            [dot(g_re), dot(g_im)], [d.real, d.imag], rtol=1e-6, atol=1e-8
+        )
 
 
 def trace_split(g, D, n):
     """|grad| in the trace part (Tr T^a) and in the traceless part of every D x D block of the kernel."""
     g = np.asarray(g).reshape(g.shape[0], n, D, D, 2)
-    tr = np.einsum("cjkkr->cjr", g)[:, :, None, None, :] * np.eye(D)[None, None, :, :, None] / D
+    tr = (
+        np.einsum("cjkkr->cjr", g)[:, :, None, None, :]
+        * np.eye(D)[None, None, :, :, None]
+        / D
+    )
     return np.linalg.norm(tr), np.linalg.norm(g - tr)
 
 
@@ -151,7 +173,9 @@ def test_saddle_at_identity():
     for eps in (0.0, 1e-3, 1e-2):
         q = jax.tree.map(lambda a: a, p)
         q["params"]["CDense_0"]["ckernel"] = eps * p["params"]["CDense_0"]["ckernel"]
-        g = jax.grad(lambda q: jnp.sum(head.apply(q, x).real))(q)["params"]["CDense_0"]["ckernel"]
+        g = jax.grad(lambda q: jnp.sum(head.apply(q, x).real))(q)["params"]["CDense_0"][
+            "ckernel"
+        ]
         tr, tl = trace_split(g, D, n)
         ratios.append(tl / tr)
     assert ratios[0] < 1e-12
@@ -163,18 +187,38 @@ def test_identical_to_frozen_copy(dtype):
     """Behaviour-preserving changes only: same init and the same log psi and gradient as the frozen
     pre-change MPSHead (_mpshead_frozen.py) on random inputs, grids up to 6x6 (SpinMPSHead paths)."""
     import _mpshead_frozen as old
+
     low = dtype == "float32"
-    for grid, D, n in [((1, 3), 3, 1), ((2, 2), 4, 2), ((3, 3), 8, 2), ((2, 5), 2, 2), ((6, 6), 4, 2)]:
+    for grid, D, n in [
+        ((1, 3), 3, 1),
+        ((2, 2), 4, 2),
+        ((3, 3), 8, 2),
+        ((2, 5), 2, 2),
+        ((6, 6), 4, 2),
+    ]:
         x = features((3, *grid, 7), seed=7)
-        new_h, old_h = MPSHead(bond_dim=D, n_mps=n, init_scale=0.7), old.MPSHead(bond_dim=D, n_mps=n, init_scale=0.7)
+        new_h, old_h = (
+            MPSHead(bond_dim=D, n_mps=n, init_scale=0.7),
+            old.MPSHead(bond_dim=D, n_mps=n, init_scale=0.7),
+        )
         p = new_h.init(jax.random.key(8), x)
-        assert jax.tree.all(jax.tree.map(lambda a, b: bool((a == b).all()), p, old_h.init(jax.random.key(8), x)))
+        assert jax.tree.all(
+            jax.tree.map(
+                lambda a, b: bool((a == b).all()), p, old_h.init(jax.random.key(8), x)
+            )
+        )
         if low:
-            p, x = jax.tree.map(lambda a: a.astype(jnp.float32), p), x.astype(jnp.float32)
+            p, x = (
+                jax.tree.map(lambda a: a.astype(jnp.float32), p),
+                x.astype(jnp.float32),
+            )
             precision.set_network_dtype("float32")
             old.DTYPE = jnp.float32
         try:
-            f = lambda h: (h.apply(p, x), jax.grad(lambda q: jnp.sum(jnp.abs(h.apply(q, x)) ** 2))(p))
+            f = lambda h: (
+                h.apply(p, x),
+                jax.grad(lambda q: jnp.sum(jnp.abs(h.apply(q, x)) ** 2))(p),
+            )
             (yn, gn), (yo, go) = f(new_h), f(old_h)
         finally:
             precision.set_network_dtype("float64")
@@ -182,7 +226,9 @@ def test_identical_to_frozen_copy(dtype):
         tol = 1e-5 if low else 1e-12
         assert same_log(yn, yo, tol=tol)
         for a, b in zip(jax.tree.leaves(gn), jax.tree.leaves(go)):
-            np.testing.assert_allclose(a, b, rtol=tol, atol=tol * float(np.abs(b).max()))
+            np.testing.assert_allclose(
+                a, b, rtol=tol, atol=tol * float(np.abs(b).max())
+            )
 
 
 @pytest.mark.parametrize("grid, n", [((2, 2), 1), ((3, 3), 2), ((2, 5), 2)])
@@ -194,7 +240,9 @@ def test_nilpotent_init_keeps_the_state(grid, n):
     head = MPSHead(bond_dim=D, n_mps=n, init_scale=1.0, init_type="nilpotent")
     p = head.init(jax.random.key(9), x)
     np.testing.assert_allclose(head.apply(p, x), np.log(n * grid[1] * D), atol=1e-12)
-    g = jax.grad(lambda q: jnp.sum(head.apply(q, x).real))(p)["params"]["CDense_0"]["ckernel"]
+    g = jax.grad(lambda q: jnp.sum(head.apply(q, x).real))(p)["params"]["CDense_0"][
+        "ckernel"
+    ]
     g = np.asarray(g).reshape(7, n, D, D, 2)
     assert np.abs(g * np.triu(np.ones((D, D)), 1)[:, :, None]).max() < 1e-12
     assert np.abs(g * np.tril(np.ones((D, D)), -1)[:, :, None]).max() > 1e-2
@@ -209,9 +257,16 @@ def test_nilpotent_init_through_storage_keeps_a_warm_start():
 
     import netket as nk
     from Hydra.NN.Hydra import Hydra
+
     L = 4
-    vit = {"token_size": [2, 2], "embedding_d": 8, "n_heads": 2, "n_blocks": 1, "n_ffn_layers": 1,
-           "final_architecture": None}
+    vit = {
+        "token_size": [2, 2],
+        "embedding_d": 8,
+        "n_heads": 2,
+        "n_blocks": 1,
+        "n_ffn_layers": 1,
+        "final_architecture": None,
+    }
 
     def model(head, kw):
         storage = {"ViT2D": vit, "OutputHead": {"d_model": 8, "only_phase": False}}
@@ -219,19 +274,54 @@ def test_nilpotent_init_through_storage_keeps_a_warm_start():
         if head:
             storage[head] = kw
             out = {"Transversal": {"OutputHead": {}, head: {}}}
-        config = {"print_arch": False, "load_model": {"parameters": False, "sampler": False}, "storage": storage,
-                  "symm_wrapper": {"Z2": {"on": True, "trivial_Z2": True, "symm_modulus": False}}, "selection": "T",
-                  "T": {"stage0": {"template": {"Sequivariant": {"ViT2D": {}, **out, "irrep": [0, 0],
-                                                                 "phase_mode": "angle", "coset": [2, 2]}}}}}
-        return Hydra(copy.deepcopy(config), lattice_size=(L, L), hilbert=nk.hilbert.Spin(0.5, L * L)).model
+        config = {
+            "print_arch": False,
+            "load_model": {"parameters": False, "sampler": False},
+            "storage": storage,
+            "symm_wrapper": {
+                "Z2": {"on": True, "trivial_Z2": True, "symm_modulus": False}
+            },
+            "selection": "T",
+            "T": {
+                "stage0": {
+                    "template": {
+                        "Sequivariant": {
+                            "ViT2D": {},
+                            **out,
+                            "irrep": [0, 0],
+                            "phase_mode": "angle",
+                            "coset": [2, 2],
+                        }
+                    }
+                }
+            },
+        }
+        return Hydra(
+            copy.deepcopy(config),
+            lattice_size=(L, L),
+            hilbert=nk.hilbert.Spin(0.5, L * L),
+        ).model
 
     x = jnp.asarray(np.random.default_rng(0).choice([-1.0, 1.0], (6, L * L)))
     m0 = model(None, None)
     p0 = m0.init(jax.random.key(0), x[:1])["params"]
     ref = m0.apply({"params": p0}, x)
-    for head, kw in [("MPSHead", {"bond_dim": 4, "n_mps": 2, "init_scale": 1.0, "init_type": "nilpotent"}),
-                     ("SpinMPSHead", {"token_size": [2, 2], "bond_dim": 4, "n_mps": 2, "init_scale": 1.0,
-                                      "init_type": "nilpotent"})]:
+    for head, kw in [
+        (
+            "MPSHead",
+            {"bond_dim": 4, "n_mps": 2, "init_scale": 1.0, "init_type": "nilpotent"},
+        ),
+        (
+            "SpinMPSHead",
+            {
+                "token_size": [2, 2],
+                "bond_dim": 4,
+                "n_mps": 2,
+                "init_scale": 1.0,
+                "init_type": "nilpotent",
+            },
+        ),
+    ]:
         m = model(head, kw)
         p = m.init(jax.random.key(1), x[:1])["params"]
         p["NN"]["Z2Wrap"]["SeqV_0"] = p0["NN"]["Z2Wrap"]["SeqV_0"]
@@ -243,6 +333,7 @@ def test_nilpotent_init_through_storage_keeps_a_warm_start():
 def test_spin_flags_share_the_mpshead_contraction():
     """SpinMPSHead(real=True) contracts with MPSHead's own mps_chain (no diverging copy)."""
     import importlib
+
     spin = importlib.import_module("Hydra.NN.NN.SingleModules.SpinMPSHead")
     mps = importlib.import_module("Hydra.NN.NN.SingleModules.MPSHead")
     assert spin.mps_chain is mps.mps_chain
@@ -258,26 +349,67 @@ def test_spin_flags_refuse_a_backbone_without_spins(flag):
     from Hydra.NN.Hydra import Hydra
     from Hydra.NN.NN.SingleModules.SpinMPSHead import SpinMPSHead
     from Hydra.NN.NN.SingleModules.ViT2D import Tokenize
+
     L = 4
-    vit = {"token_size": [2, 2], "embedding_d": 8, "n_heads": 2, "n_blocks": 1, "n_ffn_layers": 1,
-           "final_architecture": None}
+    vit = {
+        "token_size": [2, 2],
+        "embedding_d": 8,
+        "n_heads": 2,
+        "n_blocks": 1,
+        "n_ffn_layers": 1,
+        "final_architecture": None,
+    }
 
     def build(backbone):
-        storage = {backbone: vit, "SpinMPSHead": {"token_size": [2, 2], "bond_dim": 3, "features": 4,
-                                                  "init_scale": 0.3, flag: True}}
-        config = {"print_arch": False, "load_model": {"parameters": False, "sampler": False}, "storage": storage,
-                  "symm_wrapper": {"Z2": {"on": True, "trivial_Z2": True, "symm_modulus": False}}, "selection": "T",
-                  "T": {"stage0": {"template": {"Sequivariant": {backbone: {}, "SpinMPSHead": {}, "irrep": [0, 0],
-                                                                 "phase_mode": "angle", "coset": [2, 2]}}}}}
-        return Hydra(copy.deepcopy(config), lattice_size=(L, L), hilbert=nk.hilbert.Spin(0.5, L * L))
+        storage = {
+            backbone: vit,
+            "SpinMPSHead": {
+                "token_size": [2, 2],
+                "bond_dim": 3,
+                "features": 4,
+                "init_scale": 0.3,
+                flag: True,
+            },
+        }
+        config = {
+            "print_arch": False,
+            "load_model": {"parameters": False, "sampler": False},
+            "storage": storage,
+            "symm_wrapper": {
+                "Z2": {"on": True, "trivial_Z2": True, "symm_modulus": False}
+            },
+            "selection": "T",
+            "T": {
+                "stage0": {
+                    "template": {
+                        "Sequivariant": {
+                            backbone: {},
+                            "SpinMPSHead": {},
+                            "irrep": [0, 0],
+                            "phase_mode": "angle",
+                            "coset": [2, 2],
+                        }
+                    }
+                }
+            },
+        }
+        return Hydra(
+            copy.deepcopy(config),
+            lattice_size=(L, L),
+            hilbert=nk.hilbert.Spin(0.5, L * L),
+        )
 
     with pytest.raises(ValueError, match="ViT2DSpins"):
         build("ViT2D")
     build("ViT2DSpins")  # the intended pairing builds
 
-    head = SpinMPSHead(token_size=(2, 2), bond_dim=3, features=4, init_scale=0.3, **{flag: True})
+    head = SpinMPSHead(
+        token_size=(2, 2), bond_dim=3, features=4, init_scale=0.3, **{flag: True}
+    )
     feats = features((3, 2, 2, 9), seed=11)
-    spins = Tokenize((2, 2), (2, 2), 4)(jnp.asarray(np.random.default_rng(0).choice([-1.0, 1.0], (3, 4, 4))))
+    spins = Tokenize((2, 2), (2, 2), 4)(
+        jnp.asarray(np.random.default_rng(0).choice([-1.0, 1.0], (3, 4, 4)))
+    )
     good = jnp.concatenate([feats[..., :5], spins], -1)
     p = head.init(jax.random.key(0), good)
     assert np.all(np.isfinite(np.asarray(jax.jit(head.apply)(p, good))))
@@ -290,12 +422,19 @@ def test_real_chain_exact_zero_term_has_a_finite_gradient(dtype):
     NaN gradient (log per term + logsumexp: 0 * inf), which diverged E01 (slurm 1509). Now finite, and the real
     path still equals the plain sum of the terms; an exactly zero sum is finite too."""
     import importlib
+
     chain = importlib.import_module("Hydra.NN.NN.SingleModules.MPSHead").mps_chain
-    zero_term = jnp.asarray(np.array([[[[[[1.0, 0.3], [0.2, -1.0]], [[1.0, 0.0], [0.0, 1.0]]]]]]), dtype)
-    zero_sum = jnp.asarray(np.array([[[[[[1.0, 0.0], [0.0, 1.0]], [[-1.0, 0.0], [0.0, -1.0]]]]]]), dtype)
+    zero_term = jnp.asarray(
+        np.array([[[[[[1.0, 0.3], [0.2, -1.0]], [[1.0, 0.0], [0.0, 1.0]]]]]]), dtype
+    )
+    zero_sum = jnp.asarray(
+        np.array([[[[[[1.0, 0.0], [0.0, 1.0]], [[-1.0, 0.0], [0.0, -1.0]]]]]]), dtype
+    )
     for a in (zero_term, zero_sum):
         g = jax.grad(lambda m: chain(m)[0, 0].real)(a)
-        assert np.all(np.isfinite(np.asarray(g))) and np.isfinite(complex(chain(a)[0, 0]))
+        assert np.all(np.isfinite(np.asarray(g))) and np.isfinite(
+            complex(chain(a)[0, 0])
+        )
     assert abs(complex(chain(zero_term)[0, 0]) - np.log(2.0)) < 1e-6
     rng = np.random.default_rng(12)
     m = rng.standard_normal((3, 2, 3, 2, 3, 3)) * 0.4 + np.eye(3)
@@ -308,4 +447,8 @@ def test_real_chain_exact_zero_term_has_a_finite_gradient(dtype):
                     for col in range(3):
                         M = M @ m[b, i, (col + c) % 3, j]
                 ref[b] += np.trace(M)
-    assert same_log(chain(jnp.asarray(m, dtype)), np.log(ref.astype(complex)), tol=1e-9 if dtype == jnp.float64 else 1e-5)
+    assert same_log(
+        chain(jnp.asarray(m, dtype)),
+        np.log(ref.astype(complex)),
+        tol=1e-9 if dtype == jnp.float64 else 1e-5,
+    )

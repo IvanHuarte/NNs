@@ -1,4 +1,5 @@
 """Matrix-free irrep_exact_diag against the dense SymmGroup projector."""
+
 import netket as nk
 import numpy as np
 import pytest
@@ -12,8 +13,10 @@ def dense_irrep_ed(hi, H, symmetries, irrep, lattice_size):
     """Former dense implementation (reference)."""
     states = hi.all_states()
     setup = {
-        "Traslation": {"on": any(s in ("Tx", "Ty") for s in symmetries),
-                       "subgroup": [i for i in (0, 1) if lattice_size[i] > 1]},
+        "Traslation": {
+            "on": any(s in ("Tx", "Ty") for s in symmetries),
+            "subgroup": [i for i in (0, 1) if lattice_size[i] > 1],
+        },
         "Z2": {"on": "Z2" in symmetries},
     }
     group = SymmGroup(setup, lattice_size=lattice_size, all_states=states)
@@ -36,7 +39,7 @@ def test_matches_dense(size, with_z2):
     symm = ("Tx", "Ty", "Z2") if with_z2 else ("Tx", "Ty")
     for qy in range(size[0]):
         for qx in range(size[1]):
-            for qz in ((0, 1) if with_z2 else (None,)):
+            for qz in (0, 1) if with_z2 else (None,):
                 irrep = (qy, qx) + (() if qz is None else (qz,))
                 E_ref, x_ref = dense_irrep_ed(hi, H, symm, irrep, size)
                 E, x = irrep_exact_diag(hi, H, symm, irrep, size)

@@ -45,7 +45,12 @@ STORAGE = {
     "ComplexHead": {"d_model": 8, "only_phase": False},
 }
 SYMM = {
-    "Traslation": {"on": False, "irrep": [0, 0], "use_anchor": False, "save_memory": False},
+    "Traslation": {
+        "on": False,
+        "irrep": [0, 0],
+        "use_anchor": False,
+        "save_memory": False,
+    },
     "Z2": {"on": False, "trivial_Z2": True, "symm_modulus": False},
 }
 OPTIMIZER = {
@@ -72,7 +77,9 @@ def build(z2=False):
         "storage": copy.deepcopy(STORAGE),
         "symm_wrapper": symm,
         "selection": "Test",
-        "Test": {"stage0": {"template": {"Sequential": {"ViT2D": {}, "ComplexHead": {}}}}},
+        "Test": {
+            "stage0": {"template": {"Sequential": {"ViT2D": {}, "ComplexHead": {}}}}
+        },
     }
     hydra = Hydra(config, lattice_size=LATTICE, hilbert=nk.hilbert.Spin(0.5, N))
     params = hydra.model.init(jax.random.PRNGKey(0), jnp.ones((1, N)))["params"]
@@ -145,8 +152,10 @@ def leaf_labels(schedule, params, info):
 
 def test_mode_A_with_one_lr_per_first_level_submodule():
     hydra, params = build()
-    schedule = Schedule(schedule_setup([["A"]], [[0.01, 0.001]]), hydra.get_code2path(params))
-    (lr_funcs, info, _), = list(schedule.schedule())
+    schedule = Schedule(
+        schedule_setup([["A"]], [[0.01, 0.001]]), hydra.get_code2path(params)
+    )
+    ((lr_funcs, info, _),) = list(schedule.schedule())
 
     labels = leaf_labels(schedule, params, info)
     assert set(labels.values()) == {"train_0", "train_1"}
@@ -167,7 +176,7 @@ def test_mode_A_with_one_lr_per_first_level_submodule():
 def test_mode_A_with_single_lr_trains_everything():
     hydra, params = build()
     schedule = Schedule(schedule_setup([["A"]], [[0.01]]), hydra.get_code2path(params))
-    (_, info, _), = list(schedule.schedule())
+    ((_, info, _),) = list(schedule.schedule())
     assert "freeze" not in leaf_labels(schedule, params, info).values()
 
 
@@ -183,7 +192,7 @@ def test_mode_A_with_wrong_number_of_lrs_gives_clear_error():
 def test_single_code_freezes_the_rest():
     hydra, params = build()
     schedule = Schedule(schedule_setup([["1"]], [[0.01]]), hydra.get_code2path(params))
-    (_, info, _), = list(schedule.schedule())
+    ((_, info, _),) = list(schedule.schedule())
     labels = leaf_labels(schedule, params, info)
     assert all(v == "freeze" for k, v in labels.items() if "/Seq_0/" in k)
     assert all(v == "train_1" for k, v in labels.items() if "/Seq_1/" in k)

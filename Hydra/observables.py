@@ -257,7 +257,9 @@ def modphase_extended(mod, phase, no_null_mod=True, sigmas=1):
     else:
         phase_hist = phase
 
-    if phase_hist.size == 0:  # NaN (diverged) or null state: no histogram, keep the results json
+    if (
+        phase_hist.size == 0
+    ):  # NaN (diverged) or null state: no histogram, keep the results json
         stats["peaks"] = None
         return np.array([mod, phase]).squeeze(), stats
 
@@ -268,7 +270,6 @@ def modphase_extended(mod, phase, no_null_mod=True, sigmas=1):
     std = nonzero_counts.std()
 
     if std > mean:
-
         peaks_idx = jnp.where(nonzero_counts > mean + sigmas * std)
         peaks_x = nonzero_values[peaks_idx]
         counts_x = nonzero_counts[peaks_idx]

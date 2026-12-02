@@ -37,12 +37,20 @@ def read(run):
 
 def schedule_curves(path):
     """lr and diag_shift per epoch, rebuilt from the run's schedule (mode 'A' only)."""
-    from Hydra.schedule.schedule import Schedule  # imports jax: aplot keeps it on the CPU
+    from Hydra.schedule.schedule import (
+        Schedule,
+    )  # imports jax: aplot keeps it on the CPU
 
-    s = Schedule(json.load(open(path))["SIM"]["schedule"], {"a": ("x",)})  # 'A' -> one main branch
-    lr = np.concatenate([np.asarray(arr[0]) for arr, _ in s.schedule(return_array=True)])
+    s = Schedule(
+        json.load(open(path))["SIM"]["schedule"], {"a": ("x",)}
+    )  # 'A' -> one main branch
+    lr = np.concatenate(
+        [np.asarray(arr[0]) for arr, _ in s.schedule(return_array=True)]
+    )
     funcs, _ = s.get_diag_shift_schedule()
-    ds = np.concatenate([np.asarray(f(np.arange(n))) for f, n in zip(funcs, s.flat_setup()["epochs"])])
+    ds = np.concatenate(
+        [np.asarray(f(np.arange(n))) for f, n in zip(funcs, s.flat_setup()["epochs"])]
+    )
     return lr, ds
 
 
@@ -81,7 +89,10 @@ def run(specs, sels):
             else:
                 ax.plot(t[xcol], t["y"], color=color, ls=ls, lw=1, label=name)
                 shown = t["y"]
-            tail = shown[t["step"] >= t["step"].iloc[0] + 0.1 * (t["step"].iloc[-1] - t["step"].iloc[0])]
+            tail = shown[
+                t["step"]
+                >= t["step"].iloc[0] + 0.1 * (t["step"].iloc[-1] - t["step"].iloc[0])
+            ]
             tail = tail[np.isfinite(tail)]
             if len(tail):
                 lo, hi = min(lo, tail.min()), max(hi, tail.max())
@@ -91,13 +102,23 @@ def run(specs, sels):
             if best is not None and not np.isnan(best) and xcol == "step":
                 hit = t[t["step"] == best]
                 if len(hit):
-                    ax.plot(best, shown[hit.index[0]], marker="*", ms=12, color=color, mec="k", ls="none")
+                    ax.plot(
+                        best,
+                        shown[hit.index[0]],
+                        marker="*",
+                        ms=12,
+                        color=color,
+                        mec="k",
+                        ls="none",
+                    )
             if spec.get("sched"):
                 try:
                     lr, ds = schedule_curves(r["path"])
                     ax2 = ax2 or ax.twinx()
                     ax2.plot(np.arange(len(lr)), lr, color=color, lw=0.8, alpha=0.6)
-                    ax2.plot(np.arange(len(ds)), ds, color=color, lw=0.8, alpha=0.6, ls="--")
+                    ax2.plot(
+                        np.arange(len(ds)), ds, color=color, lw=0.8, alpha=0.6, ls="--"
+                    )
                 except Exception as e:
                     print(f"[trace] no schedule for {name}: {type(e).__name__}: {e}")
             rows.append(t.assign(run=name, path=r["path"]))

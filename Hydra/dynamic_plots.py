@@ -29,7 +29,6 @@ def plot_modphase(artifact, modphase_vs, step=None, modphase_ED=None):
     # Plot
     # If ED exists
     if modphase_ED is not None:
-
         fig, ax = plt.subplots(4, 1, figsize=[15, 10])
 
         ax[0].set_title(r"$Modulus\;and\;Phase\qquad %s$" % (title), fontsize=10)
@@ -120,7 +119,6 @@ def plot_modphase(artifact, modphase_vs, step=None, modphase_ED=None):
         plt.tight_layout()
 
     else:
-
         fig, ax = plt.subplots(3, 1, figsize=[13, 9])
 
         ax[0].set_title(r"$Modulus\;and\;Phase\qquad %s$" % (title), fontsize=10)

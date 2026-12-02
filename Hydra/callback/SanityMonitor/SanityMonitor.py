@@ -26,7 +26,10 @@ import numpy as np
 
 from ..introspection import path_codes
 from .diagnose import diagnose_metrics
-from .display_diagnosis import display_diagnosis_sanity_monitor, display_diagnosis_simple
+from .display_diagnosis import (
+    display_diagnosis_sanity_monitor,
+    display_diagnosis_simple,
+)
 from .metrics import ALIASES, METRICS, calc_metrics
 
 DEFAULT_METRICS = ("energy", "sampling", "optimization", "wavefunction")
@@ -56,7 +59,9 @@ class SanityMonitor:
         for k, on in sel.items():
             k = ALIASES.get(k, k)
             if k not in METRICS:
-                raise ValueError(f"sanity metric {k!r} unknown; use some of {list(METRICS)}")
+                raise ValueError(
+                    f"sanity metric {k!r} unknown; use some of {list(METRICS)}"
+                )
             if on and k not in names:
                 names.append(k)
         self.selection = names
@@ -107,10 +112,16 @@ class SanityMonitor:
         else:
             display_diagnosis_simple(diagnosis, self.verbose, step=self.step)
         if self.log_path:
-            rec = {"step": self.step, "metrics": metrics,
-                   "status": {c: [(x["name"], x["status"]) for x in d["checks"]]
-                              for c, d in diagnosis.items() if c != "overall"},
-                   "overall": diagnosis["overall"]["status"]}
+            rec = {
+                "step": self.step,
+                "metrics": metrics,
+                "status": {
+                    c: [(x["name"], x["status"]) for x in d["checks"]]
+                    for c, d in diagnosis.items()
+                    if c != "overall"
+                },
+                "overall": diagnosis["overall"]["status"],
+            }
             with open(self.log_path, "a") as f:
                 f.write(json.dumps(_jsonable(rec)) + "\n")
         return True

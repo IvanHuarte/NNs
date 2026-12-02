@@ -34,14 +34,12 @@ symmetries_config = config["symmetries"]
 sizes = config_cm["sizes"]
 
 for size in sizes:
-
     N = int(jnp.prod(jnp.array(size)))
     hilbert = nk.hilbert.Spin(s=1 / 2, N=N, total_sz=None)
 
     model_factory = ModelFactory(size, config_cm)
 
     for params in model_factory.get_params():
-
         cm_model_setup = model_factory.get_setup()
         cm_model_name = model_factory.name
         sim_label = "".join(
@@ -67,17 +65,13 @@ for size in sizes:
         cm_model = model_factory.get_model()
         cm, S_operators = cm_model.cm, model_factory.S_operators
 
-
         # --------------------------------------------------
         # Construcción del Hamiltoniano y del grupo
         # --------------------------------------------------
 
         H = cm.build_hamiltonian(hilbert, S_operators=S_operators)
 
-        group = SymmGroup(
-            symmetries_config,
-            lattice_size=size
-        )
+        group = SymmGroup(symmetries_config, lattice_size=size)
 
         q_idx_generator = _all_idx_combinations(group.N_group)
 
@@ -94,16 +88,17 @@ for size in sizes:
         print("\nDiagonalizing...\n")
         spectra = {}
         for q_vector in q_idx_generator:
-
             irrep_spectrum, _ = orbit_diag.diagonalize_by_blocks(H, [q_vector])
             print("E =", irrep_spectrum)
-            np.savetxt(folder_path + f"OrbitDiag_Spectrum_{sim_label}_irrep_{q_vector}.txt", irrep_spectrum[q_vector])
+            np.savetxt(
+                folder_path + f"OrbitDiag_Spectrum_{sim_label}_irrep_{q_vector}.txt",
+                irrep_spectrum[q_vector],
+            )
             print("\n\n")
             global_min = min(global_min, irrep_spectrum[q_vector].min())
             global_max = max(global_max, irrep_spectrum[q_vector].max())
 
             spectra[q_vector] = irrep_spectrum[q_vector]
-
 
         # --- Figura 2: eigenvalues ---
         fig2, ax2 = plt.subplots(figsize=(20, 20))
@@ -129,7 +124,9 @@ for size in sizes:
         ax2.set_xticks(range(len(spectra)))
         ax2.set_xticklabels([str(q) for q in spectra.keys()], rotation=45, ha="right")
         span = global_max - global_min
-        ax2.hlines(global_min, -0.5, len(spectra) - 0.5, linestyles="dashed", color="green")
+        ax2.hlines(
+            global_min, -0.5, len(spectra) - 0.5, linestyles="dashed", color="green"
+        )
         ax2.set_ylim(global_min - 0.2 * span, global_max + 0.2 * span)
 
         # Save manually

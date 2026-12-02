@@ -68,9 +68,15 @@ class ModPhasePlotter:
 
         if self.interactive:
             plt.ion()
-        self.fig, (self.ax_m, self.ax_p, self.ax_h) = plt.subplots(3, 1, figsize=(11, 8))
+        self.fig, (self.ax_m, self.ax_p, self.ax_h) = plt.subplots(
+            3, 1, figsize=(11, 8)
+        )
         ed = self.x_ED
-        self.perm = np.argsort(-np.abs(ed)) if (ed is not None and self.order == "ed") else np.arange(n)
+        self.perm = (
+            np.argsort(-np.abs(ed))
+            if (ed is not None and self.order == "ed")
+            else np.arange(n)
+        )
         self.inv_perm = np.empty_like(self.perm)
         self.inv_perm[self.perm] = np.arange(n)
         self.mask = np.ones(n, bool)
@@ -79,19 +85,42 @@ class ModPhasePlotter:
         x = np.arange(n)
         if ed is not None:
             edp = ed[self.perm]
-            self.ax_m.plot(x, np.abs(edp), "-", color="tab:green", lw=0.8, alpha=0.8, label="ED")
+            self.ax_m.plot(
+                x, np.abs(edp), "-", color="tab:green", lw=0.8, alpha=0.8, label="ED"
+            )
             m = self.mask[self.perm]
-            self.ax_p.plot(x[m], np.angle(edp)[m], ".", ms=1.5, color="tab:green", alpha=0.8, label="ED",
-                           zorder=3)
-            h, edges = np.histogram(np.angle(ed[self.mask]), bins=self.bins, range=(-np.pi, np.pi),
-                                    weights=np.abs(ed[self.mask]) ** 2, density=True)
+            self.ax_p.plot(
+                x[m],
+                np.angle(edp)[m],
+                ".",
+                ms=1.5,
+                color="tab:green",
+                alpha=0.8,
+                label="ED",
+                zorder=3,
+            )
+            h, edges = np.histogram(
+                np.angle(ed[self.mask]),
+                bins=self.bins,
+                range=(-np.pi, np.pi),
+                weights=np.abs(ed[self.mask]) ** 2,
+                density=True,
+            )
             self.ax_h.stairs(h, edges, color="tab:green", label="ED (|ψ|²)")
-        (self.l_mod,) = self.ax_m.plot([], [], "-", color="tab:red", lw=0.8, alpha=0.8, label="red")
+        (self.l_mod,) = self.ax_m.plot(
+            [], [], "-", color="tab:red", lw=0.8, alpha=0.8, label="red"
+        )
         self.rug = LineCollection([], colors="0.4", linewidths=0.5, alpha=0.3)
         self.ax_m.add_collection(self.rug)
-        (self.l_ph,) = self.ax_p.plot([], [], ".", ms=2, color="tab:red", alpha=0.5, label="red")
-        self.h_ph = self.ax_h.stairs(np.zeros(self.bins), np.linspace(-np.pi, np.pi, self.bins + 1),
-                                     color="tab:red", label="red (|ψ|²)")
+        (self.l_ph,) = self.ax_p.plot(
+            [], [], ".", ms=2, color="tab:red", alpha=0.5, label="red"
+        )
+        self.h_ph = self.ax_h.stairs(
+            np.zeros(self.bins),
+            np.linspace(-np.pi, np.pi, self.bins + 1),
+            color="tab:red",
+            label="red (|ψ|²)",
+        )
         self.ax_m.set_xlim(-0.5, n - 0.5)
         self.ax_p.set_xlim(-0.5, n - 0.5)
         if self.logscale:
@@ -99,7 +128,9 @@ class ModPhasePlotter:
         self.ax_m.set_ylabel("|ψ|")
         self.ax_p.set_ylabel("fase")
         self.ax_p.set_ylim(-np.pi - 0.1, np.pi + 0.1)
-        self.ax_p.set_xlabel("configuración" + (" (ordenadas por |ψ_ED|)" if self.order == "ed" else ""))
+        self.ax_p.set_xlabel(
+            "configuración" + (" (ordenadas por |ψ_ED|)" if self.order == "ed" else "")
+        )
         self.ax_h.set_xlabel("fase")
         self.ax_h.set_ylabel("densidad")
         self.ax_h.set_xticks([-np.pi, -np.pi / 2, 0, np.pi / 2, np.pi])
@@ -116,9 +147,14 @@ class ModPhasePlotter:
         if self.interactive:
             plt.ion()
         self.fig, (self.ax_a, self.ax_h) = plt.subplots(2, 1, figsize=(11, 6))
-        self.h_amp = self.ax_a.stairs(np.zeros(self.bins), np.linspace(0, 1, self.bins + 1), color="tab:red")
-        self.h_ph = self.ax_h.stairs(np.zeros(self.bins), np.linspace(-np.pi, np.pi, self.bins + 1),
-                                     color="tab:red")
+        self.h_amp = self.ax_a.stairs(
+            np.zeros(self.bins), np.linspace(0, 1, self.bins + 1), color="tab:red"
+        )
+        self.h_ph = self.ax_h.stairs(
+            np.zeros(self.bins),
+            np.linspace(-np.pi, np.pi, self.bins + 1),
+            color="tab:red",
+        )
         self.ax_a.set_xlabel("log|ψ|² − max (muestras)")
         self.ax_a.set_ylabel("densidad")
         self.ax_h.set_xlabel("fase (muestras ~ |ψ|²)")
@@ -177,15 +213,23 @@ class ModPhasePlotter:
         self.l_mod.set_data(x, np.abs(p))
         m = self.mask[self.perm]
         self.l_ph.set_data(x[m], np.angle(p)[m])
-        idx = np.asarray(vstate.hilbert.states_to_numbers(
-            np.asarray(vstate.samples).reshape(-1, vstate.hilbert.size)))
+        idx = np.asarray(
+            vstate.hilbert.states_to_numbers(
+                np.asarray(vstate.samples).reshape(-1, vstate.hilbert.size)
+            )
+        )
         xs = self.inv_perm[np.unique(idx)]
         top = float(np.abs(p).max())
         self.rug.set_segments([[(i, -0.06 * top), (i, 0.0)] for i in xs])
         if not self.logscale:
             self.ax_m.set_ylim(-0.08 * top, 1.1 * top)
-        h, _ = np.histogram(np.angle(psi[self.mask]), bins=self.bins, range=(-np.pi, np.pi),
-                            weights=np.abs(psi[self.mask]) ** 2, density=True)
+        h, _ = np.histogram(
+            np.angle(psi[self.mask]),
+            bins=self.bins,
+            range=(-np.pi, np.pi),
+            weights=np.abs(psi[self.mask]) ** 2,
+            density=True,
+        )
         self.h_ph.set_data(h)
         self.ax_h.relim()
         self.ax_h.autoscale_view(scalex=False)
@@ -208,5 +252,7 @@ class ModPhasePlotter:
         for ax in (self.ax_a, self.ax_h):
             ax.relim()
             ax.autoscale_view()
-        self.ax_a.set_title(f"paso {self.step}   {s.shape[0]} muestras   "
-                            f"σ[log|ψ|²] = {a.std():.2f}", fontsize=9)
+        self.ax_a.set_title(
+            f"paso {self.step}   {s.shape[0]} muestras   σ[log|ψ|²] = {a.std():.2f}",
+            fontsize=9,
+        )

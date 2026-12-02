@@ -12,22 +12,40 @@ from Hydra.NN import REGISTRY_SINGLE  # noqa: E402
 from Hydra.NN.NN.SingleModules.CvT3 import CvT3  # noqa: E402
 from Hydra.NN.NN.SingleModules.CvTsquad import CvTsquad  # noqa: E402
 
-squad_mod = sys.modules["Hydra.NN.NN.SingleModules.CvTsquad"]  # the package rebinds the name to the class
+squad_mod = sys.modules[
+    "Hydra.NN.NN.SingleModules.CvTsquad"
+]  # the package rebinds the name to the class
 from Hydra.NN.precision import set_network_dtype  # noqa: E402
 from pytests.test_equivariance._trasl_equiv_check import traslation_equivariant  # noqa: E402
 
 key = jax.random.PRNGKey(0)
-STD = dict(norm="pre", ffn_out="linear", ffn_act="gelu", ffn_factor=4, attn_out_proj=True)
+STD = dict(
+    norm="pre", ffn_out="linear", ffn_act="gelu", ffn_factor=4, attn_out_proj=True
+)
 x0 = jax.random.choice(key, jnp.array([-1.0, 1.0]), shape=(3, 10, 10, 1))
 
 
 def test_same_as_cvt3_std():
     squad = CvTsquad()
-    params = CvT3(n_CP_blocks=(1, 3), channels=(30, 60), attn_heads=(2, 4),
-                  kernel=((3, 3), (3, 3)), strides=((2, 2), (1, 1)), **STD).init(key, x0)
-    assert jax.tree_util.tree_structure(params) == jax.tree_util.tree_structure(squad.init(key, x0))
-    ref = CvT3(n_CP_blocks=(1, 3), channels=(30, 60), attn_heads=(2, 4),
-               kernel=((3, 3), (3, 3)), strides=((2, 2), (1, 1)), **STD).apply(params, x0)
+    params = CvT3(
+        n_CP_blocks=(1, 3),
+        channels=(30, 60),
+        attn_heads=(2, 4),
+        kernel=((3, 3), (3, 3)),
+        strides=((2, 2), (1, 1)),
+        **STD,
+    ).init(key, x0)
+    assert jax.tree_util.tree_structure(params) == jax.tree_util.tree_structure(
+        squad.init(key, x0)
+    )
+    ref = CvT3(
+        n_CP_blocks=(1, 3),
+        channels=(30, 60),
+        attn_heads=(2, 4),
+        kernel=((3, 3), (3, 3)),
+        strides=((2, 2), (1, 1)),
+        **STD,
+    ).apply(params, x0)
     np.testing.assert_allclose(squad.apply(params, x0), ref, atol=1e-12)
 
 

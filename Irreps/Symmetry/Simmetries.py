@@ -4,7 +4,6 @@ from functools import partial
 
 
 class Z2:
-
     def __init__(self):
 
         self.dim = 1
@@ -17,7 +16,6 @@ class Z2:
 
 
 class Traslation:
-
     def __init__(self, lattice_size, subgroup):
 
         self.lattice_size = lattice_size
@@ -56,7 +54,6 @@ def c2_operation(lattice_size):
 
 
 class Cn:
-
     def __init__(self, lattice_size, n):
         """
         C_n rotation symmetry
@@ -77,8 +74,8 @@ class Cn:
         if n == 2:
             self.operation = c2_operation(lattice_size)
 
-class Refl_H:
 
+class Refl_H:
     def __init__(self, lattice_size):
         """
         Reflection symmetry respect to the horizontal axis
@@ -98,7 +95,6 @@ class Refl_H:
 
 
 class Refl_V:
-
     def __init__(self, lattice_size):
         """
         Reflection symmetry respect to the horizontal axis
@@ -118,7 +114,6 @@ class Refl_V:
 
 
 class Refl_D:
-
     def __init__(self, lattice_size):
         """
         Reflection symmetry respect to the horizontal axis
@@ -138,7 +133,6 @@ class Refl_D:
 
 
 class Refl_AD:
-
     def __init__(self, lattice_size):
         """
         Reflection symmetry respect to the horizontal axis

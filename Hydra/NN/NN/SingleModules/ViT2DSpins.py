@@ -24,7 +24,9 @@ class ViT2DSpins(ViT2D):
 
     def __call__(self, x):
         if self.final_architecture is not None:
-            raise ValueError("ViT2DSpins needs final_architecture=None (a feature grid)")
+            raise ValueError(
+                "ViT2DSpins needs final_architecture=None (a feature grid)"
+            )
         f = super().__call__(x)
         sy, sx = self.token_size
         spins = Tokenize(self.token_size, f.shape[1:3], sy * sx)(x)

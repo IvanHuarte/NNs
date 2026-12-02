@@ -73,7 +73,15 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from .SpinTTNHead import MAX_NODE, isometry_init, log_sum_shifts, node_param, rescale, spin_leaves, token_vectors
+from .SpinTTNHead import (
+    MAX_NODE,
+    isometry_init,
+    log_sum_shifts,
+    node_param,
+    rescale,
+    spin_leaves,
+    token_vectors,
+)
 
 DTYPE = jnp.float64  # switched by NN.precision.set_network_dtype
 
@@ -140,9 +148,14 @@ def btree_amplitude(U, nodes, tree):
     log_t = jnp.zeros(U.shape[1:-1], jnp.finfo(U.dtype).dtype)
     for key in sorted(levels):
         ks = levels[key]
-        v = binary_nodes(jnp.stack([nodes[k] for k in ks]), jnp.stack([vals[tree[k][0]] for k in ks]),
-                         jnp.stack([vals[tree[k][1]] for k in ks]))  # (G, ..., chi)
-        if ks[-1] == len(tree) - 1:  # the root (alone in the top level): scalar, not rescaled
+        v = binary_nodes(
+            jnp.stack([nodes[k] for k in ks]),
+            jnp.stack([vals[tree[k][0]] for k in ks]),
+            jnp.stack([vals[tree[k][1]] for k in ks]),
+        )  # (G, ..., chi)
+        if (
+            ks[-1] == len(tree) - 1
+        ):  # the root (alone in the top level): scalar, not rescaled
             return v[0, ..., 0], log_t
         v, ls = rescale(v)
         log_t = log_t + jnp.sum(ls, axis=0)
@@ -156,7 +169,9 @@ def btree_log_psi(leaves, w1, nodes, tree):
     """
     B, H, W = leaves.shape[:3]
     u, log_c = token_vectors(leaves, w1)  # (B, H, W, d1), (B,)
-    U = jnp.moveaxis(u.reshape(B, H * W, -1)[:, shift_index(H, W)], 1, 0)  # (P, B, S, d1): position p, shift s
+    U = jnp.moveaxis(
+        u.reshape(B, H * W, -1)[:, shift_index(H, W)], 1, 0
+    )  # (P, B, S, d1): position p, shift s
     t, log_t = btree_amplitude(U, nodes, tree)  # (B, S)
     return log_sum_shifts(log_c, log_t, t)
 
@@ -213,32 +228,62 @@ class SpinBTTNHead(nn.Module):
     @nn.compact
     def __call__(self, x):
         if x.ndim != 4:
-            raise ValueError(f"SpinBTTNHead needs the feature grid (B, H, W, C), got shape {x.shape}")
+            raise ValueError(
+                f"SpinBTTNHead needs the feature grid (B, H, W, C), got shape {x.shape}"
+            )
         B, H, W, _ = x.shape
         sy, sx = self.token_size
         K, P = sy * sx, H * W
         d0, d1 = self.leaf_dim, self.token_dim
         if P < 2:
-            raise ValueError(f"SpinBTTNHead needs at least 2 tokens, got a {H}x{W} token grid")
+            raise ValueError(
+                f"SpinBTTNHead needs at least 2 tokens, got a {H}x{W} token grid"
+            )
         tree = bisection_tree(H, W)
         chi = tree_dims(tree, P, d1, self.bond_dim)
-        sizes = [("token", d1 * d0**K)] + [(f"[{h}x{w}]", chi[P + k] * chi[l] * chi[r])
-                                           for k, (l, r, (_, _, h, w)) in enumerate(tree)]
+        sizes = [("token", d1 * d0**K)] + [
+            (f"[{h}x{w}]", chi[P + k] * chi[l] * chi[r])
+            for k, (l, r, (_, _, h, w)) in enumerate(tree)
+        ]
         for name, size in sizes:
             if size > MAX_NODE:
-                raise ValueError(f"SpinBTTNHead: the {name} node has {size} > {MAX_NODE} entries on a {H}x{W} token "
-                                 f"grid with tokens {sy}x{sx}; lower leaf_dim/token_dim/bond_dim")
-        inits = {"identity": near_identity_init(self.init_scale), "isometry": isometry_init(not self.real)}
+                raise ValueError(
+                    f"SpinBTTNHead: the {name} node has {size} > {MAX_NODE} entries on a {H}x{W} token "
+                    f"grid with tokens {sy}x{sx}; lower leaf_dim/token_dim/bond_dim"
+                )
+        inits = {
+            "identity": near_identity_init(self.init_scale),
+            "isometry": isometry_init(not self.real),
+        }
         if self.init_type not in inits:
-            raise ValueError(f"SpinBTTNHead init_type={self.init_type!r}, expected one of {list(inits)}")
+            raise ValueError(
+                f"SpinBTTNHead init_type={self.init_type!r}, expected one of {list(inits)}"
+            )
         if not self.tree_scale > 0:
             raise ValueError(f"SpinBTTNHead tree_scale={self.tree_scale}, expected > 0")
         s = self.tree_scale
-        tree_init = inits[self.init_type] if s == 1 else scaled_init(inits[self.init_type], 1 / s)
-        leaves = spin_leaves(x, self.token_size, d0, self.features, self.init_scale, self.real, DTYPE)
-        w1 = node_param(self, "w_token", isometry_init(not self.real), (d1, d0**K), self.real, DTYPE)
-        nodes = [node_param(self, f"w_r{i0}c{j0}_{h}x{w}", tree_init, (chi[P + k], chi[l] * chi[r]), self.real, DTYPE)
-                 for k, (l, r, (i0, j0, h, w)) in enumerate(tree)]
+        tree_init = (
+            inits[self.init_type]
+            if s == 1
+            else scaled_init(inits[self.init_type], 1 / s)
+        )
+        leaves = spin_leaves(
+            x, self.token_size, d0, self.features, self.init_scale, self.real, DTYPE
+        )
+        w1 = node_param(
+            self, "w_token", isometry_init(not self.real), (d1, d0**K), self.real, DTYPE
+        )
+        nodes = [
+            node_param(
+                self,
+                f"w_r{i0}c{j0}_{h}x{w}",
+                tree_init,
+                (chi[P + k], chi[l] * chi[r]),
+                self.real,
+                DTYPE,
+            )
+            for k, (l, r, (i0, j0, h, w)) in enumerate(tree)
+        ]
         if s != 1:
             nodes = [s * T for T in nodes]
         return btree_log_psi(leaves, w1, nodes, tree)

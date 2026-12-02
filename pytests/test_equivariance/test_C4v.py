@@ -34,7 +34,12 @@ def test_transforms_as_irrep(irrep):
     psi = jnp.exp(model.apply(params, x0)).reshape(-1)
     chi = c4v_characters(irrep)
     for g, xg in enumerate(c4v_images(x0)):
-        np.testing.assert_allclose(jnp.exp(model.apply(params, xg)).reshape(-1), chi[g] * psi, rtol=1e-9, atol=1e-12)
+        np.testing.assert_allclose(
+            jnp.exp(model.apply(params, xg)).reshape(-1),
+            chi[g] * psi,
+            rtol=1e-9,
+            atol=1e-12,
+        )
 
 
 def test_not_trivial():

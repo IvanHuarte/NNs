@@ -130,12 +130,10 @@ class CouplingModel:
         shapes = [np.shape(term) for term in onsites]
 
         if any(shapes):
-
             N = np.shape(self.operators[0])[0]
             M = self.lattice.Q
             onsite_terms = []
             for i in range(N):
-
                 if np.shape(onsites[i]):
                     onsite_terms.append(onsites[i])
 
@@ -263,9 +261,9 @@ class CouplingModel:
             - Modified ``self.coupling_terms`` attribute.
         """
 
-        assert all(
-            lat_i in self.lattice.order for lat_i in term
-        ), "Lat_index in term is out of lattice limits"
+        assert all(lat_i in self.lattice.order for lat_i in term), (
+            "Lat_index in term is out of lattice limits"
+        )
 
         op_idx = self.operators[1].index(op)
         i, j = self.lattice.lat2atom_idx(term)
@@ -273,9 +271,11 @@ class CouplingModel:
         if complementary:
             self.coupling_terms[op_idx, j, i] += strength
 
+
 class IsingGeneral(CouplingModel):
-    
-    def __init__(self, lattice, J, fields= [0.0, 0.0, 0.0], ops=[["X", "Y", "Z"], ["ZZ"]]):
+    def __init__(
+        self, lattice, J, fields=[0.0, 0.0, 0.0], ops=[["X", "Y", "Z"], ["ZZ"]]
+    ):
 
         _shape_control(fields, J, ops)
 
@@ -284,7 +284,6 @@ class IsingGeneral(CouplingModel):
         self._initialize_onsite_terms(fields)
 
         self.add_couplings_from_pairs(J, ops[1][0], "NN", complementary=True)
-
 
 
 class LongRangeModel(CouplingModel):
@@ -313,7 +312,6 @@ class LongRangeModel(CouplingModel):
         distances = self.lattice.calc_distances(positions, self.lattice.bc)
 
         for i in range(len(self.coupling_terms)):
-
             self.coupling_terms[i] = self.long_range_couplings(
                 hoppings[i], alpha, distances, norm_mode
             )
@@ -321,7 +319,6 @@ class LongRangeModel(CouplingModel):
     def normalization(self, distances, alpha, mode):
 
         if self.lattice.bc == "open":
-
             if mode == "max_norm":
                 norm = []
 
@@ -342,9 +339,7 @@ class LongRangeModel(CouplingModel):
                 )
 
         elif self.lattice.bc == "periodic":
-
             if mode == "min_norm":
-
                 norm = 1 + np.sum(distances[0][distances[0] != 0.0] ** (-alpha))
 
             else:
@@ -417,7 +412,6 @@ class GeneralNeighborCoupling(CouplingModel):
 
 
 class HeisenbergXYZ(CouplingModel):
-
     def __init__(
         self, lattice, hoppings, fields, ops=[["X", "Y", "Z"], ["XX", "YY", "ZZ"]]
     ):
@@ -429,14 +423,11 @@ class HeisenbergXYZ(CouplingModel):
         self._initialize_onsite_terms(fields)
 
         for hop, op in zip(hoppings, ops[1]):
-
             for J, pair in zip(hop, list(self.lattice.pairs.keys())):
-
                 self.add_couplings_from_pairs(J, op, pair, complementary=True)
 
 
 class JKGammaModel(CouplingModel):
-
     def __init__(self, lattice, couplings, direction_ops, field=[[], []]):
 
         coupling_ops = ["XX", "XY", "XZ", "YX", "YY", "YZ", "ZX", "ZY", "ZZ"]
@@ -452,9 +443,7 @@ class JKGammaModel(CouplingModel):
         heisemberg_ops = ["XX", "YY", "ZZ"]
 
         for J, pair in zip(J_list, list(self.lattice.pairs.keys())):
-
             for op in heisemberg_ops:
-
                 self.add_couplings_from_pairs(J, op, pair, complementary=True)
 
         # Kitaev interaction
@@ -462,9 +451,7 @@ class JKGammaModel(CouplingModel):
         for K, Gamma, pair_ops, pair in zip(
             K_list, Gamma_list, direction_ops, list(self.lattice.pairs.keys())
         ):
-
             for dx_idx, dir_op in enumerate(pair_ops):
-
                 self.add_couplings_from_dx(K, dir_op, pair, dx_idx, complementary=True)
 
                 gamma_ops = [
@@ -480,7 +467,6 @@ class JKGammaModel(CouplingModel):
 
 
 class AnisotropicModel(CouplingModel):
-
     def __init__(self, lattice, coupling_operators, couplings, field=[[], []]):
 
         unraveled_ops = [
@@ -500,11 +486,8 @@ class AnisotropicModel(CouplingModel):
         for pair, pair_ops, pair_coup in zip(
             self.lattice.pairs.keys(), coupling_operators, couplings
         ):
-
             for dx_idx, (dx_ops, dx_coup) in enumerate(zip(pair_ops, pair_coup)):
-
                 for op, strength in zip(dx_ops, dx_coup):
-
                     self.add_couplings_from_dx(
                         strength, op, pair, dx_idx, complementary=True
                     )

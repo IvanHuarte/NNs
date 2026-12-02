@@ -101,8 +101,12 @@ def leaf_table(params, dp=None, O=None, prev=None, dead_tol=1e-10):
     """
     rows = []
     p_leaves = leaf_paths(params)
-    dp_leaves = [l for _, l in leaf_paths(dp)] if dp is not None else [None] * len(p_leaves)
-    pv_leaves = [l for _, l in leaf_paths(prev)] if prev is not None else [None] * len(p_leaves)
+    dp_leaves = (
+        [l for _, l in leaf_paths(dp)] if dp is not None else [None] * len(p_leaves)
+    )
+    pv_leaves = (
+        [l for _, l in leaf_paths(prev)] if prev is not None else [None] * len(p_leaves)
+    )
     if len(pv_leaves) != len(p_leaves):  # architecture changed
         pv_leaves = [None] * len(p_leaves)
     if O is not None:
@@ -138,8 +142,16 @@ def aggregate(rows, depth, codes=None):
     mods = {}
     for r in rows:
         key = module_of(r["path"], depth)
-        m = mods.setdefault(key, {"key": key, "label": module_label(key, codes),
-                                  "size": 0, "n_leaves": 0, "finite": True})
+        m = mods.setdefault(
+            key,
+            {
+                "key": key,
+                "label": module_label(key, codes),
+                "size": 0,
+                "n_leaves": 0,
+                "finite": True,
+            },
+        )
         m["size"] += r["size"]
         m["n_leaves"] += 1
         m["finite"] &= r["finite"]
@@ -197,8 +209,13 @@ def centred_log_derivatives(vstate, samples, chunk_size=None):
     Re logψ and Im logψ w.r.t. the (real) parameters.
     """
     O = nk.jax.jacobian(
-        vstate._apply_fun, vstate.parameters, samples, vstate.model_state,
-        mode="complex", center=True, chunk_size=chunk_size,
+        vstate._apply_fun,
+        vstate.parameters,
+        samples,
+        vstate.model_state,
+        mode="complex",
+        center=True,
+        chunk_size=chunk_size,
     )
     o_re = jax.tree_util.tree_map(lambda x: np.asarray(x[:, 0]), O)
     o_im = jax.tree_util.tree_map(lambda x: np.asarray(x[:, 1]), O)
@@ -211,8 +228,12 @@ def ntk_spectrum(O):
     (2Ns x P): its non-zero spectrum is the one of the S matrix that SR inverts.
     """
     o_re, o_im = O
-    leaves_re = [np.asarray(x).reshape(x.shape[0], -1) for x in jax.tree_util.tree_leaves(o_re)]
-    leaves_im = [np.asarray(x).reshape(x.shape[0], -1) for x in jax.tree_util.tree_leaves(o_im)]
+    leaves_re = [
+        np.asarray(x).reshape(x.shape[0], -1) for x in jax.tree_util.tree_leaves(o_re)
+    ]
+    leaves_im = [
+        np.asarray(x).reshape(x.shape[0], -1) for x in jax.tree_util.tree_leaves(o_im)
+    ]
     a = np.concatenate([np.concatenate(leaves_re, 1), np.concatenate(leaves_im, 1)], 0)
     ns = a.shape[0] // 2
     t = (a @ a.T) / ns

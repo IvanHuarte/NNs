@@ -54,13 +54,13 @@ class EDResult:
                 print(f"Energy gr_irrep: {self.E_irrep:.6f}")
         print("\n")
 
+
 symm_config = {"Traslation": {"on": False, "subgroup": [0, 1]}, "Z2": {"on": False}}
 
 
 def recursive_value_from_key(tree, key):
 
     for k, v in tree.items():
-
         if k == key:
             return v
         elif isinstance(v, dict):
@@ -89,7 +89,10 @@ def stage_sectors(config_nn, lattice_size=None):
         sectors.append(_sector(evolution[stage]["template"], symm_wrapper))
         if lattice_size is not None and "Tx" in sectors[-1][0]:
             stride = _sequivariant_stride(
-                evolution[stage]["template"], config_nn["storage"], symm_wrapper, lattice_size
+                evolution[stage]["template"],
+                config_nn["storage"],
+                symm_wrapper,
+                lattice_size,
             )
             if stride != (1, 1):
                 symms = tuple(
@@ -190,7 +193,9 @@ def irrep_exact_diag(hilbert, hamiltonian, symmetries, irrep, lattice_size, tol=
     so A is H on Im(P) and c on ker(P); c above the spectrum of H pushes every
     state outside the irrep out of the low end. Memory: a few vectors plus sparse H.
     """
-    H = sp.sparse.csr_matrix(hamiltonian.to_sparse(), copy=True)  # netket arrays are read-only
+    H = sp.sparse.csr_matrix(
+        hamiltonian.to_sparse(), copy=True
+    )  # netket arrays are read-only
     all_states = np.asarray(hilbert.all_states())
     dim = H.shape[0]
 
@@ -200,8 +205,11 @@ def irrep_exact_diag(hilbert, hamiltonian, symmetries, irrep, lattice_size, tol=
     generators = []
     # "Ty^s"/"Tx^s": only translations by s (strided backbone without coset),
     # the projector then spans the momenta q + (L/s) a
-    T_stride = {x.split("^")[0]: int(x.split("^")[1]) if "^" in x else 1
-                for x in symmetries if x.startswith("T")}
+    T_stride = {
+        x.split("^")[0]: int(x.split("^")[1]) if "^" in x else 1
+        for x in symmetries
+        if x.startswith("T")
+    }
     if T_stride:
         for axis, name in ((0, "Ty"), (1, "Tx")):
             q = irrep.pop(0)
@@ -209,7 +217,9 @@ def irrep_exact_diag(hilbert, hamiltonian, symmetries, irrep, lattice_size, tol=
             if lattice_size[axis] // s > 1:
                 perm = _translation_perm(all_states, hilbert, lattice_size, axis)
                 for _ in range(s - 1):
-                    perm = perm[_translation_perm(all_states, hilbert, lattice_size, axis)]
+                    perm = perm[
+                        _translation_perm(all_states, hilbert, lattice_size, axis)
+                    ]
                 generators.append((perm, lattice_size[axis] // s, q, "T"))
     if "Z2" in symmetries:
         q = irrep.pop(0)
@@ -259,7 +269,9 @@ def irrep_exact_diag(hilbert, hamiltonian, symmetries, irrep, lattice_size, tol=
     return E_gr_irrep, x_ED
 
 
-def calc_exact_diag(hilbert, hamiltonian, config_nn, lattice_size, stage=-1) -> EDResult:
+def calc_exact_diag(
+    hilbert, hamiltonian, config_nn, lattice_size, stage=-1
+) -> EDResult:
     """ED reference of one stage sector (default: the last stage)."""
 
     N = int(np.prod(lattice_size))

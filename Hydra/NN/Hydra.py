@@ -37,7 +37,9 @@ def resolve_load_path(path):
         if not os.path.exists(path):
             raise FileNotFoundError(f"load_from: {path} does not exist on this machine")
         return path
-    pattern = os.path.join(path, "**", "*results*.json") if os.path.isdir(path) else path
+    pattern = (
+        os.path.join(path, "**", "*results*.json") if os.path.isdir(path) else path
+    )
     matches = sorted(glob.glob(pattern, recursive=True), key=os.path.getmtime)
     if not matches and os.path.isdir(path):
         # The source run did not finish (killed, crashed, still running):
@@ -179,9 +181,9 @@ class Hydra(NeuralNetwork):
             Input dimension. If not provided, inferred from lattice_size.
         """
 
-        assert (
-            "lattice_size" in self.external_args or N != None
-        ), "No size info (N) in internal state 'external_args' nor local "
+        assert "lattice_size" in self.external_args or N != None, (
+            "No size info (N) in internal state 'external_args' nor local "
+        )
         if N is None:
             self.N = int(jnp.prod(jnp.array(self.external_args["lattice_size"])))
         else:
@@ -319,7 +321,6 @@ class Hydra(NeuralNetwork):
             print("\n******************* WEIGHT TRANSPLANTATION *******************")
 
         for params_name, old_code, new_code in self.load:
-
             if params_name in self.params_history:
                 old_params = self.params_history[params_name]
             elif (
@@ -364,7 +365,9 @@ class Hydra(NeuralNetwork):
 
                 val = get_subtree(old_params, old_abs)
                 target = get_subtree(new_params, new_abs)
-                val = jnp.asarray(val, dtype=target.dtype)  # precision of the new network
+                val = jnp.asarray(
+                    val, dtype=target.dtype
+                )  # precision of the new network
                 moved += val.size
                 new_params = set_subtree(new_params, new_abs, val)
 
@@ -401,7 +404,13 @@ class Hydra(NeuralNetwork):
                 any(
                     [
                         tag in path
-                        for tag in ["checkpoint", ".json", "parameters", "vstate", "_best.orbax"]
+                        for tag in [
+                            "checkpoint",
+                            ".json",
+                            "parameters",
+                            "vstate",
+                            "_best.orbax",
+                        ]
                     ]
                 )
                 for path in paths
@@ -450,12 +459,20 @@ class Hydra(NeuralNetwork):
             return  # exact (autoregressive) samplers have no chains to seed
         try:
             src = load_from_file(path, checkpoint=checkpoint, tag="sampler_state")["σ"]
-        except Exception as e:  # source without a saved sampler state: keep random chains
-            print(f"load_from: no source chains ({type(e).__name__}), chains start random")
+        except (
+            Exception
+        ) as e:  # source without a saved sampler state: keep random chains
+            print(
+                f"load_from: no source chains ({type(e).__name__}), chains start random"
+            )
             return
         sigma = vstate.sampler_state.σ
         # on the host: src comes back sharded over the source run's devices (2 GPUs != 4)
         new = np.resize(np.asarray(src).astype(sigma.dtype), sigma.shape)
-        vstate.sampler_state = vstate.sampler_state.replace(σ=jax.device_put(new, sigma.sharding))
+        vstate.sampler_state = vstate.sampler_state.replace(
+            σ=jax.device_put(new, sigma.sharding)
+        )
         vstate.reset()
-        print(f"load_from: chains seeded from the source ({src.shape[0]} -> {sigma.shape[0]})")
+        print(
+            f"load_from: chains seeded from the source ({src.shape[0]} -> {sigma.shape[0]})"
+        )

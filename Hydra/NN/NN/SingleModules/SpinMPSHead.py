@@ -91,14 +91,20 @@ class SpinMPSHead(nn.Module):
     @nn.compact
     def __call__(self, x):
         if x.ndim != 4:
-            raise ValueError(f"SpinMPSHead needs the feature grid (B, H, W, C), got shape {x.shape}")
+            raise ValueError(
+                f"SpinMPSHead needs the feature grid (B, H, W, C), got shape {x.shape}"
+            )
         B, H, W, _ = x.shape
         sy, sx = self.token_size
         h = self.features
         n, D = self.n_mps, self.bond_dim
 
         def grid(t):  # (B, H, W, sy*sx*k) token slots -> (B, H*sy, W*sx, k) spin grid
-            return t.reshape(B, H, W, sy, sx, -1).transpose(0, 1, 3, 2, 4, 5).reshape(B, H * sy, W * sx, -1)
+            return (
+                t.reshape(B, H, W, sy, sx, -1)
+                .transpose(0, 1, 3, 2, 4, 5)
+                .reshape(B, H * sy, W * sx, -1)
+            )
 
         spins = self.marshall or self.physical
         if spins:  # the last sy*sx channels are the spins (ViT2DSpins); checked, see the guard in the docstring
@@ -107,31 +113,53 @@ class SpinMPSHead(nn.Module):
             spins_ok = jnp.all(jnp.abs(raw) == 1)
             try:
                 concrete_bad = not bool(spins_ok)
-            except jax.errors.ConcretizationTypeError:  # traced (jit): the NaN below does the job
+            except (
+                jax.errors.ConcretizationTypeError
+            ):  # traced (jit): the NaN below does the job
                 concrete_bad = False
             if concrete_bad:
-                raise ValueError("SpinMPSHead marshall/physical read the spins from the last sy*sx channels, and "
-                                 "they are not +-1: the backbone must be ViT2DSpins")
+                raise ValueError(
+                    "SpinMPSHead marshall/physical read the spins from the last sy*sx channels, and "
+                    "they are not +-1: the backbone must be ViT2DSpins"
+                )
         y = nn.Dense(sy * sx * h, dtype=DTYPE, param_dtype=DTYPE)(x.astype(DTYPE))
         y = grid(nn.silu(y))
         if not (spins or self.real):
-            return MPSHead(bond_dim=D, n_mps=n, init_scale=self.init_scale, init_type=self.init_type)(y)
+            return MPSHead(
+                bond_dim=D,
+                n_mps=n,
+                init_scale=self.init_scale,
+                init_type=self.init_type,
+            )(y)
 
         if self.physical:  # T[s] = T1 + s T2 on the unit-normalized features
             y = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE)(y)
             y = jnp.concatenate([y, s[..., None].astype(y.dtype) * y], axis=-1)
         if self.real:
             if self.init_type not in ("identity", "nilpotent"):
-                raise ValueError(f'SpinMPSHead init_type={self.init_type!r}, expected "identity" or "nilpotent"')
+                raise ValueError(
+                    f'SpinMPSHead init_type={self.init_type!r}, expected "identity" or "nilpotent"'
+                )
             kernel_init = nn.initializers.normal(self.init_scale / np.sqrt(y.shape[-1]))
             if self.init_type == "nilpotent":
                 mask = np.tile(np.triu(np.ones((D, D)), 1).ravel(), n)
-                kernel_init = lambda key, shape, dtype, f=kernel_init: (f(key, shape, dtype) * mask).astype(dtype)
+                kernel_init = lambda key, shape, dtype, f=kernel_init: (
+                    f(key, shape, dtype) * mask
+                ).astype(dtype)
             y = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE)(y)
-            m = nn.Dense(n * D * D, dtype=DTYPE, param_dtype=DTYPE, kernel_init=kernel_init)(y)
-            log_psi = mps_chain(m.reshape(*y.shape[:3], n, D, D) + jnp.eye(D, dtype=m.dtype))
+            m = nn.Dense(
+                n * D * D, dtype=DTYPE, param_dtype=DTYPE, kernel_init=kernel_init
+            )(y)
+            log_psi = mps_chain(
+                m.reshape(*y.shape[:3], n, D, D) + jnp.eye(D, dtype=m.dtype)
+            )
         else:
-            log_psi = MPSHead(bond_dim=D, n_mps=n, init_scale=self.init_scale, init_type=self.init_type)(y)
+            log_psi = MPSHead(
+                bond_dim=D,
+                n_mps=n,
+                init_scale=self.init_scale,
+                init_type=self.init_type,
+            )(y)
         if self.marshall:
             odd = np.add.outer(np.arange(H * sy), np.arange(W * sx)) % 2 == 1
             parity = jnp.sum((s > 0) & odd, axis=(1, 2)) % 2
