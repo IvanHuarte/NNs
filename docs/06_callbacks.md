@@ -217,7 +217,9 @@ funcionando.
 
 ## 6.5 EnergyPlotter y ModPhasePlotter
 
-Ventanas en vivo cuando matplotlib tiene un backend gráfico (QtAgg con `DISPLAY`); además, o
+Ventanas en vivo cuando matplotlib tiene un backend gráfico (QtAgg con un `DISPLAY` local; con uno
+reenviado por SSH, `localhost:…`, o si QtAgg no puede cargarse, por ejemplo en un sandbox o un nodo
+sin pantalla, se usa Agg sin fallar); además, o
 en su lugar, escriben `<sim>_live_energy.png` y `<sim>_live_modphase.png` (cada
 `savefig_each` pasos y al final). Sin pantalla ni ruta de salida se desactivan solos.
 `interactive: true/false` fuerza el modo.

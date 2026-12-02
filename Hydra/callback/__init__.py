@@ -1,7 +1,3 @@
-import os
-
-import matplotlib
-
 from .BestIterKeeper import BestIterKeeper
 from .Checkpoint import Checkpoint
 from .EnergyPlotter import EnergyPlotter
@@ -9,14 +5,9 @@ from .ModPhasePlotter import ModPhasePlotter
 from .SanityMonitor import SanityMonitor
 from .LeavesGradient import LeavesGradient
 from .StepTimer import StepTimer
+from .plot_backend import select_matplotlib_backend
 
-if os.environ.get("DISPLAY"):
-    if "localhost" not in os.environ.get("DISPLAY"):
-        matplotlib.use("QtAgg")
-    else:
-        matplotlib.use("Agg")
-else:
-    matplotlib.use("Agg")
+select_matplotlib_backend()
 
 
 def Callback(
