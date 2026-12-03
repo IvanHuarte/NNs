@@ -37,6 +37,12 @@ The base class adds
       + i phase, the same causal network as an unnormalized ansatz (no exact
       sampling: use an MCMC sampler). It separates the causal architecture
       from the normalization of the conditionals.
+    - first_unit_norm=False: the stream of the first unit (it sees no spin, so
+      it holds only the learned start vector) passes every LayerNorm of the
+      causal pass unnormalized, here and in the backbone. A LayerNorm of a
+      vector that depends on start alone is invariant to the scale of start,
+      so d log psi / d start ~ 1/|start| and a small start dominates the QGT.
+      Only the backbones with SKIPS_FIRST_UNIT_NORM support it.
 
 All the fields have defaults (flax dataclasses are not keyword-only).
 """
@@ -58,6 +64,13 @@ DTYPE = jnp.float64
 FLOOR = -1e4  # log p of forbidden outcomes: exp(2 FLOOR) = 0 also in float32
 PHASES = ("none", "conditional", "full", "full_pooled", "both")
 FULL_PHASES = ("full", "full_pooled", "both")
+
+
+def unit_layer_norm(x, skip=None, name=None):
+    """nn.LayerNorm over the last axis (created in the calling module); where the boolean
+    `skip` (broadcastable to x[..., :1]) is True the vector passes unchanged."""
+    y = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name=name)(x)
+    return y if skip is None else jnp.where(skip, x, y)
 
 
 @functools.lru_cache(maxsize=None)
@@ -93,6 +106,13 @@ class ARModule(nn.Module):
     irrep: tuple = (0, 0)  # momentum (n_y, n_x) of the "full" phase, k = 2 pi n / L
     head_layers: int = 1
     normalize: bool = True  # False: unnormalized causal ansatz, MCMC sampling only
+    first_unit_norm: bool = (
+        True  # False: the first unit skips the LayerNorms (module docstring)
+    )
+
+    SKIPS_FIRST_UNIT_NORM = (
+        False  # backbones that honour first_unit_norm=False set it to True
+    )
 
     # ---------------------------------------------------------------- layout
     def unit_shape(self):
@@ -131,8 +151,18 @@ class ARModule(nn.Module):
     def features(self, x, causal, g):  # pragma: no cover (abstract)
         raise NotImplementedError
 
-    def _unit_head(self, f, K, name, kernel_init):
-        h = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name=f"{name}_norm")(f)
+    def first_unit_mask(self, g, causal):
+        """(U,) bool, True on the first unit when its LayerNorms are skipped; None otherwise."""
+        if self.first_unit_norm or not causal:
+            return None
+        if not self.SKIPS_FIRST_UNIT_NORM:
+            raise ValueError(
+                f"{type(self).__name__} does not support first_unit_norm=False"
+            )
+        return np.asarray(g.rank) == 0
+
+    def _unit_head(self, f, K, name, kernel_init, first=None):
+        h = unit_layer_norm(f, first, name=f"{name}_norm")
         for i in range(self.head_layers):
             h = nn.gelu(
                 nn.Dense(
@@ -158,11 +188,14 @@ class ARModule(nn.Module):
         g = self.grid()
         f = self.features(x, causal, g)  # (B, U, d)
         if causal:
-            logits = self._unit_head(f, g.K, "logits", nn.initializers.zeros)
+            first = self.first_unit_mask(g, causal)
+            if first is not None:
+                first = first[None, :, None]
+            logits = self._unit_head(f, g.K, "logits", nn.initializers.zeros, first)
             cph = None
             if self.phase in ("conditional", "both"):
                 cph = self._unit_head(
-                    f, g.K, "cond_phase", nn.initializers.normal(0.01)
+                    f, g.K, "cond_phase", nn.initializers.normal(0.01), first
                 )
             return logits, cph
         ab = self._unit_head(

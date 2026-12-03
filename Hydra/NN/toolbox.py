@@ -139,6 +139,10 @@ class MultiLayerPerceptron(nn.Module):
             each dense layer.
         kernel_init: Function to initialize the trainable parameters.
 
+    Call: x (..., d), and optionally skip, a boolean array broadcastable to
+    x[..., :1]: where it is True the vectors bypass the LayerNorms (the first
+    unit of the autoregressive networks, first_unit_norm=False).
+
     Returns:
         A jax array with the output of the net.
     """
@@ -148,7 +152,7 @@ class MultiLayerPerceptron(nn.Module):
     kernel_init: Callable = nn.initializers.lecun_normal()
 
     @nn.compact
-    def __call__(self, x) -> jt.ArrayLike:
+    def __call__(self, x, skip=None) -> jt.ArrayLike:
         for w in self.layer_widths:
             # We cannot use LayerNorm when the output has size 1, since
             # that would destroy the data.
@@ -158,15 +162,11 @@ class MultiLayerPerceptron(nn.Module):
                     return x
             else:
                 normalizer = nn.LayerNorm(param_dtype=REAL_DTYPE)
-            x = self.activation_function(
-                normalizer(
-                    nn.Dense(
-                        w,
-                        kernel_init=self.kernel_init,
-                        param_dtype=REAL_DTYPE,
-                    )(x)
-                )
-            )
+            h = nn.Dense(w, kernel_init=self.kernel_init, param_dtype=REAL_DTYPE)(x)
+            normalized = normalizer(h)
+            if skip is not None:
+                normalized = jnp.where(skip, h, normalized)
+            x = self.activation_function(normalized)
         return x
 
 

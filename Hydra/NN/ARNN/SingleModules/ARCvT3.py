@@ -23,7 +23,7 @@ import flax.linen as nn
 import jax.numpy as jnp
 
 from ...toolbox import MultiLayerPerceptron
-from ..base import ARModule
+from ..base import ARModule, unit_layer_norm
 from ..layers import MaskedAffinity, MaskedSelfAttention, RankConv, RankDepthwiseConv
 from ..ordering import conv_rank_mask, rank_mask
 
@@ -41,15 +41,16 @@ FFN_OUTS = ("act_ln", "linear")
 
 
 class MaskedDepthPointwiseConv(nn.Module):
-    """DepthPointwiseConv (same parameter tree) with a causal conv mask (H, W, 3, 3)."""
+    """DepthPointwiseConv (same parameter tree) with a causal conv mask (H, W, 3, 3); the
+    tokens where `skip` (B or 1, H, W, 1) is True bypass the LayerNorm."""
 
     channels: int
     kernel: tuple = (3, 3)
 
     @nn.compact
-    def __call__(self, x, mask=None):
+    def __call__(self, x, mask=None, skip=None):
         x = RankDepthwiseConv(kernel_size=tuple(self.kernel), name="Conv_0")(x, mask)
-        x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_0")(x)
+        x = unit_layer_norm(x, skip, name="LayerNorm_0")
         return nn.Conv(
             self.channels,
             (1, 1),
@@ -72,7 +73,8 @@ class MaskedConvProjectionBlock(nn.Module):
     attn_out_proj: bool = False
 
     @nn.compact
-    def __call__(self, x, conv_mask=None, attn_mask=None):
+    def __call__(self, x, conv_mask=None, attn_mask=None, skip=None):
+        """skip: (B or 1, H, W, 1) bool or None, tokens that bypass every LayerNorm."""
         if self.norm not in NORMS:
             raise ValueError(f"CvT3 norm={self.norm!r}, expected one of {NORMS}")
         if self.ffn_out not in FFN_OUTS:
@@ -82,9 +84,7 @@ class MaskedConvProjectionBlock(nn.Module):
         act = ACTIVATIONS[self.ffn_act]
         x_res = x
         if self.norm == "pre":
-            x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_pre_attn")(
-                x
-            )
+            x = unit_layer_norm(x, skip, name="LayerNorm_pre_attn")
         B, H, W, _ = x.shape
         C, nh = self.channels, self.n_heads
         if C % nh:
@@ -94,9 +94,9 @@ class MaskedConvProjectionBlock(nn.Module):
         def heads(t):
             return t.reshape(B, H * W, nh, dh).transpose(0, 2, 1, 3)
 
-        Q = heads(MaskedDepthPointwiseConv(C, self.kernel)(x, conv_mask))
-        K = heads(MaskedDepthPointwiseConv(C, self.kernel)(x, conv_mask))
-        V = heads(MaskedDepthPointwiseConv(C, self.kernel)(x, conv_mask))
+        Q = heads(MaskedDepthPointwiseConv(C, self.kernel)(x, conv_mask, skip))
+        K = heads(MaskedDepthPointwiseConv(C, self.kernel)(x, conv_mask, skip))
+        V = heads(MaskedDepthPointwiseConv(C, self.kernel)(x, conv_mask, skip))
         att = MaskedSelfAttention()(Q, K, V, attn_mask)  # (B, h, U, dh)
         att = att.transpose(0, 2, 1, 3).reshape(B, H, W, C)
         if self.attn_out_proj:
@@ -104,27 +104,24 @@ class MaskedConvProjectionBlock(nn.Module):
 
         if self.norm == "pre":
             x = x_res + att
-            x_in = nn.LayerNorm(
-                dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_pre_ffn"
-            )(x)
+            x_in = unit_layer_norm(x, skip, name="LayerNorm_pre_ffn")
         else:
-            x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE)(x + att)
+            x = unit_layer_norm(x + att, skip)
             x_in = x
         f = x_in.reshape(B, H * W, C)
+        f_skip = None if skip is None else skip.reshape(skip.shape[0], H * W, 1)
         if self.ffn_out == "act_ln":
             f = MultiLayerPerceptron(
                 layer_widths=(C * self.ffn_factor, C), activation_function=act
-            )(f)
+            )(f, f_skip)
         else:
             f = MultiLayerPerceptron(
                 layer_widths=(C * self.ffn_factor,), activation_function=act
-            )(f)
+            )(f, f_skip)
             f = nn.Dense(C, dtype=DTYPE, param_dtype=DTYPE, name="ffn_out")(f)
         x = x + f.reshape(B, H, W, C)
         if self.norm == "post":
-            x = nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_post_ffn")(
-                x
-            )
+            x = unit_layer_norm(x, skip, name="LayerNorm_post_ffn")
         return x
 
 
@@ -141,6 +138,8 @@ class ARCvT3(ARModule):
     attn_out_proj: bool = False
     global_embed: bool = True  # causal mix of the full earlier tokens (no blind spots)
     start_init: float = 0.02  # std of the first unit's start vector at init (LN: log-derivatives ~ 1/|start|)
+
+    SKIPS_FIRST_UNIT_NORM = True
 
     def unit_shape(self):
         return tuple(self.strides[0])
@@ -163,6 +162,10 @@ class ARCvT3(ARModule):
             attn_out_proj=self.attn_out_proj,
         )
         conv_mask = conv_rank_mask(urank, urank, (3, 3)) if causal else None
+        first_unit = self.first_unit_mask(g, causal)
+        skip = (
+            None if first_unit is None else first_unit.reshape(Hu, Wu)[None, :, :, None]
+        )
         attn_mask = rank_mask(g.rank, g.rank, strict=False) if causal else None
 
         h = x.reshape(B, H, W, 1)
@@ -210,17 +213,13 @@ class ARCvT3(ARModule):
                 h = h + first * start
             for j in range(self.n_CP_blocks[i]):
                 if self.norm == "mixed":
-                    h = nn.LayerNorm(
-                        dtype=DTYPE, param_dtype=DTYPE, name=f"StageBlock_{i}_LN_{j}"
-                    )(h)
+                    h = unit_layer_norm(h, skip, name=f"StageBlock_{i}_LN_{j}")
                 h = MaskedConvProjectionBlock(
                     channels=self.channels[i],
                     n_heads=self.attn_heads[i],
                     kernel=(3, 3),
                     name=f"StageBlock_{i}_CP_{j}",
                     **block_kw,
-                )(h, conv_mask, attn_mask)
-            h = nn.LayerNorm(
-                dtype=DTYPE, param_dtype=DTYPE, name=f"StageBlock_{i}_LN_out"
-            )(h)
+                )(h, conv_mask, attn_mask, skip)
+            h = unit_layer_norm(h, skip, name=f"StageBlock_{i}_LN_out")
         return h.reshape(B, Hu * Wu, -1)

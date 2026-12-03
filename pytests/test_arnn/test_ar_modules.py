@@ -84,6 +84,16 @@ def modules(hi, L):
             start_init=1.0,
             start_mode="first",
         ),
+        "ARViT2D_mix_noLN": ARViT2D(
+            hilbert=hi,
+            lattice_size=L,
+            token_size=(1, 2),
+            embedding_d=8,
+            n_heads=2,
+            n_blocks=1,
+            phase="both",
+            first_unit_norm=False,
+        ),
         "ARViT2D_shift_snake": ARViT2D(
             hilbert=hi,
             lattice_size=L,
@@ -112,6 +122,16 @@ def modules(hi, L):
             attn_heads=(2, 2),
             strides=((1, 2), (1, 1)),
             phase="full_pooled",
+        ),
+        "ARCvT3_noLN": ARCvT3(
+            hilbert=hi,
+            lattice_size=L,
+            n_CP_blocks=(1, 1),
+            channels=(8, 8),
+            attn_heads=(2, 2),
+            strides=((1, 2), (1, 1)),
+            phase="conditional",
+            first_unit_norm=False,
         ),
         "ARCNN_diagonal": ARCNN(
             hilbert=hi, lattice_size=L, channels=(8, 8), order="diagonal"
@@ -540,8 +560,10 @@ def _perturb_heads(params, s=0.1):
     [
         "ARViT2D_mix",
         "ARViT2D_mix_first",
+        "ARViT2D_mix_noLN",
         "ARViT2D_shift_snake",
         "ARCvT3",
+        "ARCvT3_noLN",
         "ARCNN_diagonal",
         "ARMLP",
         "ARCvT3_4x4_default",
@@ -570,9 +592,11 @@ def test_jacobian_bounded_at_init(name):
     [
         "ARViT2D_mix",
         "ARViT2D_mix_first",
+        "ARViT2D_mix_noLN",
         "ARViT2D_shift_snake",
         "ARViT2D_site_hilbert",
         "ARCvT3",
+        "ARCvT3_noLN",
         "ARCNN_diagonal",
         "ARMLP",
         "ARMLP_tokens",
@@ -789,3 +813,68 @@ def test_start_init_sets_the_weight_of_start_in_the_qgt(cls):
         assert jnp.abs(a.real - b.real).max() > 1e-6
         with pytest.raises(ValueError):
             make(1.0, start_mode="last").init(jax.random.PRNGKey(1), X[:2])
+
+
+# ----------------------------------------------------------------- first unit without LayerNorm
+def _first_unit_model(cls, **kw):
+    hi, L = hilbert(8, True), L24
+    if cls == "ARViT2D":
+        return ARViT2D(
+            hilbert=hi,
+            lattice_size=L,
+            token_size=(1, 2),
+            embedding_d=8,
+            n_heads=2,
+            n_blocks=1,
+            phase="none",
+            **kw,
+        )
+    return ARCvT3(
+        hilbert=hi,
+        lattice_size=L,
+        n_CP_blocks=(1, 1),
+        channels=(8, 8),
+        attn_heads=(2, 2),
+        strides=((1, 2), (1, 1)),
+        phase="none",
+        **kw,
+    )
+
+
+@pytest.mark.parametrize("cls", ["ARViT2D", "ARCvT3"])
+def test_first_unit_norm_off_keeps_the_start_gradient_from_blowing_up(cls):
+    """With the LayerNorms d log|psi| / d start ~ 1/|start|: a 10x smaller start gives a ~10x larger gradient.
+    With first_unit_norm=False (same parameter tree) the gradient no longer grows as start shrinks."""
+    hi = hilbert(8, True)
+    X = jnp.asarray(hi.random_state(jax.random.PRNGKey(0), 64), jnp.float64)
+
+    def rms_start(model):
+        p = _perturb_heads(model.init(jax.random.PRNGKey(1), X[:2]))
+        J = jax.jacrev(lambda q: model.apply(q, X).real)(p)
+        (leaf,) = [
+            v
+            for path, v in jax.tree_util.tree_flatten_with_path(J)[0]
+            if "start" in jax.tree_util.keystr(path)
+        ]
+        return float(jnp.sqrt(jnp.mean(leaf**2)))
+
+    def growth(
+        **kw,
+    ):  # start 10x smaller: the gradient grows ~10x if it scales as 1/|start|
+        tiny = rms_start(_first_unit_model(cls, start_init=0.002, **kw))
+        return tiny / rms_start(_first_unit_model(cls, start_init=0.02, **kw))
+
+    with_ln, without_ln = growth(), growth(first_unit_norm=False)
+    assert with_ln > 5 and without_ln < 1.5, (with_ln, without_ln)
+    X2 = X[:2]
+    tree = jax.tree_util.tree_structure
+    assert tree(_first_unit_model(cls).init(jax.random.PRNGKey(1), X2)) == tree(
+        _first_unit_model(cls, first_unit_norm=False).init(jax.random.PRNGKey(1), X2)
+    )
+
+
+def test_first_unit_norm_off_needs_a_supporting_backbone():
+    hi = hilbert(8, True)
+    model = ARCNN(hilbert=hi, lattice_size=L24, channels=(8, 8), first_unit_norm=False)
+    with pytest.raises(ValueError, match="first_unit_norm"):
+        model.init(jax.random.PRNGKey(0), jnp.ones((1, 8)))

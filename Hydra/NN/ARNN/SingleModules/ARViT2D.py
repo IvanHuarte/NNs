@@ -28,7 +28,9 @@ scale as 1/|start|. With a small start (start_init 0.02, |start| ~ 0.1) those
 few directions dominate the QGT (diagonal 1e1-1e3 against ~1e-2 for the rest of
 the network) and SR, which barely moves stiff directions, keeps |start| small.
 start_init ~ 1 keeps them O(1); use it with start_mode "first", so that a large
-start does not swamp the embeddings of the other tokens.
+start does not swamp the embeddings of the other tokens. first_unit_norm=False
+removes the scale invariance instead: the first unit's stream skips every
+LayerNorm (the blocks' and the head's).
 
 Unmasked (phase "full"), the same weights give a token-translation
 equivariant network (with "shift" it is exactly ViT2D's architecture), whose
@@ -39,7 +41,7 @@ import flax.linen as nn
 import jax.numpy as jnp
 
 from ...toolbox import MultiLayerPerceptron
-from ..base import ARModule
+from ..base import ARModule, unit_layer_norm
 from ..layers import MaskedAffinity, MaskedPositionalAttention
 from ..ordering import rank_mask
 
@@ -49,14 +51,15 @@ EMBEDS = ("mix", "shift")
 
 
 class MaskedViT2DBlock(nn.Module):
-    """ViT2DBlock (same parameter tree) with a causal token mask (U, U) or None."""
+    """ViT2DBlock (same parameter tree) with a causal token mask (U, U) or None; the tokens
+    where `skip` (B or 1, U, 1) is True bypass the LayerNorm."""
 
     grid: tuple
     n_heads: int
     n_ffn_layers: int
 
     @nn.compact
-    def __call__(self, x, mask=None):
+    def __call__(self, x, mask=None, skip=None):
         d = x.shape[-1]
         if d % self.n_heads:
             raise ValueError("The number of heads must divide the embedding dimensions")
@@ -66,13 +69,11 @@ class MaskedViT2DBlock(nn.Module):
             d // self.n_heads,
             name="MultiHeadPositionalAttention_0",
         )
-        x = x + sa(
-            nn.LayerNorm(dtype=DTYPE, param_dtype=DTYPE, name="LayerNorm_0")(x), mask
-        )
+        x = x + sa(unit_layer_norm(x, skip, name="LayerNorm_0"), mask)
         ffn = MultiLayerPerceptron(
             [d] * self.n_ffn_layers, name="MultiLayerPerceptron_0"
         )
-        return ffn(x) + x
+        return ffn(x, skip) + x
 
 
 class ARViT2D(ARModule):
@@ -86,6 +87,8 @@ class ARViT2D(ARModule):
         0.02  # std of the start vector at init (see the module docstring)
     )
     start_mode: str = "all"  # "mix" embedding: start on every token ("all") or on the first unit ("first")
+
+    SKIPS_FIRST_UNIT_NORM = True
 
     def unit_shape(self):
         return tuple(self.token_size)
@@ -125,8 +128,10 @@ class ARViT2D(ARModule):
             h = e
 
         incl = rank_mask(g.rank, g.rank, strict=False) if causal else None
+        first = self.first_unit_mask(g, causal)
+        skip = None if first is None else first[None, :, None]
         for i in range(self.n_blocks):
             h = MaskedViT2DBlock(
                 g.grid, self.n_heads, self.n_ffn_layers, name=f"ViT2DBlock_{i}"
-            )(h, incl)
+            )(h, incl, skip)
         return h
