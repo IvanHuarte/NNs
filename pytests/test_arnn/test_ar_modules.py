@@ -878,3 +878,51 @@ def test_first_unit_norm_off_needs_a_supporting_backbone():
     model = ARCNN(hilbert=hi, lattice_size=L24, channels=(8, 8), first_unit_norm=False)
     with pytest.raises(ValueError, match="first_unit_norm"):
         model.init(jax.random.PRNGKey(0), jnp.ones((1, 8)))
+
+
+# ----------------------------------------------------------------- symmetry by augmentation only
+def test_augment_is_the_bare_state_sampled_from_the_mixture():
+    """phase_mode "augment": psi is the wrapped AR state (no images), but ARSampler still applies a random
+    translation to every final sample, so the samples follow the mixture q = 1/|G| sum_g |psi_AR(g s)|^2."""
+    hi = hilbert(8, True)
+    core = ARViT2D(
+        hilbert=hi,
+        lattice_size=L24,
+        token_size=(1, 2),
+        embedding_d=8,
+        n_heads=2,
+        n_blocks=1,
+        phase="conditional",
+    )
+
+    def wrapped(mode):
+        return ARNNWrapper(
+            ARNN=ARTraslation(TWrap=core, lattice_size=L24, phase_mode=mode),
+            hilbert=hi,
+            lattice_size=L24,
+        )
+
+    augment, mixture = wrapped("augment"), wrapped("inherit")
+    bare = ARNNWrapper(ARNN=core, hilbert=hi, lattice_size=L24)
+    p = perturb(augment.init(jax.random.PRNGKey(0), jnp.ones((1, 8))))
+    p_bare = {"params": {"ARNN": p["params"]["ARNN"]["TWrap"]}}
+    X = jnp.asarray(hi.all_states())
+    lp_aug, lp_bare = chunked(augment, p, X), chunked(bare, p_bare, X)
+    assert np.abs(lp_aug - lp_bare).max() < 1e-12
+    q = np.exp(2 * chunked(mixture, p, X).real)
+    q = q / q.sum()
+    prob_bare = np.exp(2 * lp_bare.real)
+    assert (
+        0.5 * np.abs(q - prob_bare).sum() > 0.1
+    )  # the test can tell q from |psi_AR|^2
+    vs = nk.vqs.MCState(
+        ARSampler(hi, chunk_size=512),
+        augment,
+        variables=p,
+        n_samples=20000,
+        seed=1,
+        sampler_seed=2,
+    )
+    s = np.asarray(vs.samples).reshape(-1, hi.size)
+    emp = np.bincount(hi.states_to_numbers(s), minlength=hi.n_states) / len(s)
+    assert 0.5 * np.abs(emp - q).sum() < 0.05

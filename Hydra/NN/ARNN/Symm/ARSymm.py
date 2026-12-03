@@ -31,6 +31,13 @@ Phase, `phase_mode`:
                rejection: draw from the mixture q as above and accept with
                probability |psi_P|^2 / q (log_acceptance; ARSampler with
                "rejection": true). The acceptance rate is sum_s |psi_P|^2.
+    "augment"  no symmetrization of psi: psi(s) = psi_AR(s), one network
+               pass. Only the samples are symmetrized: ARSampler applies a
+               random g to every final sample (postprocess_samples), so they
+               are drawn from the mixture q above, NOT from |psi_AR|^2, and
+               the VMC estimates are biased by that mismatch (data
+               augmentation, no reweighting). MCMC samplers never call
+               postprocess_samples: with them "augment" is the bare state.
 
 Group action: (g s)_i = f_g s_{perm_g(i)} (site permutation, spin flip f_g).
 The identity is always the element 0.
@@ -49,7 +56,7 @@ import numpy as np
 
 from ...NN.Symm.C4v import C4V_IRREPS
 
-PHASE_MODES = ("project", "inherit", "amplitude")
+PHASE_MODES = ("project", "inherit", "amplitude", "augment")
 
 
 def _child_log_abs2(child, x):
@@ -109,6 +116,10 @@ class _ARGroupMixture(nn.Module):
             raise ValueError(
                 f"phase_mode={self.phase_mode!r}, expected one of {PHASE_MODES}"
             )
+        if self.phase_mode == "augment":
+            return jnp.atleast_1d(
+                child(jnp.atleast_2d(x).reshape(-1, self._n(x)))
+            ).astype(jnp.complex128)
         if self.phase_mode == "inherit":
             phase = jnp.atleast_1d(
                 child(jnp.atleast_2d(x).reshape(-1, self._n(x)))
@@ -143,6 +154,10 @@ class _ARGroupMixture(nn.Module):
         """log |psi(x)|^2: mixture of the wrapped |psi|^2 (no phase work) unless amplitude-projected."""
         if self.phase_mode == "amplitude":
             return 2 * jnp.atleast_1d(self(x)).real
+        if self.phase_mode == "augment":
+            return _child_log_abs2(
+                self.wrapped(), jnp.atleast_2d(x).reshape(-1, self._n(x))
+            )
         xg, _ = self._images(x)
         B, G, N = xg.shape
         la = _child_log_abs2(self.wrapped(), xg.reshape(B * G, N)).reshape(B, G)
