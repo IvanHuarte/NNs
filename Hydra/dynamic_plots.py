@@ -125,9 +125,8 @@ def plot_modphase(artifact, modphase_vs, step=None, modphase_ED=None):
         ax[0].set_title(r"$Modulus\;and\;Phase\qquad %s$" % (title), fontsize=10)
         ax[0].set_xticks([])
         ax[0].set_ylabel(r"$Modulus$")
-        ax[0].set_ylim(-0.01, max(max(mod_ED), max(mod_vs)) * 9 / 8)
+        ax[0].set_ylim(-0.01, max(mod_vs) * 9 / 8)
         ax[0].plot(mod_vs, alpha=0.6, color="r", label="vstate")
-        ax[0].plot(mod_ED, alpha=0.6, label="ED")
         ax[0].legend()
 
         ax[1].set_xlabel(r"$C_i$")
@@ -150,23 +149,24 @@ def plot_modphase(artifact, modphase_vs, step=None, modphase_ED=None):
             color="r",
             density=True,
             alpha=0.7,
-            label="vstate",
+            label=f"vstate ({stats_vs['type']})",
         )
-        ax[3].text(
+        ax[2].text(
             0.8,
             0.7,
-            r"$\varphi_{vs}=%.2f \pm %.2f$"  # noqa: F507, raises TypeError (2 placeholders, 4 values)
-            % (stats_ED["mean"], stats_ED["std"], stats_vs["mean"], stats_vs["std"]),
-            transform=ax[3].transAxes,
-            bbox=dict(facecolor="white", alpha=0.4, fontsize=10),
+            r"$\varphi_{vs}=%.2f \pm %.2f$"
+            % (stats_vs["phase"]["mean"], stats_vs["phase"]["std"]),
+            transform=ax[2].transAxes,
+            fontsize=10,
+            bbox=dict(facecolor="white", alpha=0.4),
         )
         transform = mtransforms.blended_transform_factory(
-            ax[3].transData, ax[3].transAxes
+            ax[2].transData, ax[2].transAxes
         )
 
         if stats_vs["peaks"] is not None:
             for peak in stats_vs["peaks"]["values"]:
-                ax[3].text(
+                ax[2].text(
                     peak - 0.1,
                     0.9,
                     r"%.2f" % peak,
@@ -189,8 +189,7 @@ def plot_modphase_from_vstate(vstate, artifact, x_ED=None, step=None):
     """
 
     modphase_vs = modphase(vstate)
-    if x_ED is not None:
-        modphase_ED = modphase(x_ED)
+    modphase_ED = modphase(x_ED) if x_ED is not None else None
 
     fig, ax = plot_modphase(artifact, modphase_vs, step=step, modphase_ED=modphase_ED)
 
