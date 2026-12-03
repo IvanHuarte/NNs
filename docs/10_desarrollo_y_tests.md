@@ -73,7 +73,7 @@ defecto (`pyproject.toml`); se ejecutan con `-m slow` o `-m gpu`.
 
   ```bash
   pre-commit run --all-files
-  (ulimit -v 10485760; JAX_PLATFORMS=cpu TMPDIR=<carpeta> nice -n 10 \
+  (ulimit -v 20971520; JAX_PLATFORMS=cpu TMPDIR=<carpeta> nice -n 10 \
       .venv/bin/python -m pytest pytests -q)
   ```
 
