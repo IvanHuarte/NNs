@@ -43,6 +43,12 @@ The base class adds
       vector that depends on start alone is invariant to the scale of start,
       so d log psi / d start ~ 1/|start| and a small start dominates the QGT.
       Only the backbones with SKIPS_FIRST_UNIT_NORM support it.
+    - first_unit_table=True: the conditionals of the first unit (and its
+      conditional phases) are free parameters (first_unit_logits,
+      first_unit_phase: K values each) instead of the network's output on the
+      start vector, and start is frozen (no gradient). No direction of the QGT
+      then goes through a LayerNorm of start alone; start (fixed at its init,
+      use start_init ~ 1) is only the context the later units see.
 
 All the fields have defaults (flax dataclasses are not keyword-only).
 """
@@ -110,6 +116,10 @@ class ARModule(nn.Module):
         True  # False: the first unit skips the LayerNorms (module docstring)
     )
 
+    first_unit_table: bool = (
+        False  # True: free first-unit conditionals, frozen start (module docstring)
+    )
+
     SKIPS_FIRST_UNIT_NORM = (
         False  # backbones that honour first_unit_norm=False set it to True
     )
@@ -161,6 +171,16 @@ class ARModule(nn.Module):
             )
         return np.asarray(g.rank) == 0
 
+    def first_unit_start(self, start):
+        """The learned start vector as the backbone uses it: frozen with first_unit_table."""
+        return jax.lax.stop_gradient(start) if self.first_unit_table else start
+
+    def _first_unit_override(self, values, g, name, init):
+        """values (B, U, K) with the first unit's row replaced by the free parameters `name` (K,)."""
+        table = self.param(name, init, (g.K,), DTYPE)
+        first = jnp.asarray(np.asarray(g.rank) == 0)[None, :, None]
+        return jnp.where(first, table[None, None, :], values)
+
     def _unit_head(self, f, K, name, kernel_init, first=None):
         h = unit_layer_norm(f, first, name=f"{name}_norm")
         for i in range(self.head_layers):
@@ -197,6 +217,14 @@ class ARModule(nn.Module):
                 cph = self._unit_head(
                     f, g.K, "cond_phase", nn.initializers.normal(0.01), first
                 )
+            if self.first_unit_table:
+                logits = self._first_unit_override(
+                    logits, g, "first_unit_logits", nn.initializers.zeros
+                )
+                if cph is not None:
+                    cph = self._first_unit_override(
+                        cph, g, "first_unit_phase", nn.initializers.normal(0.01)
+                    )
             return logits, cph
         ab = self._unit_head(
             f, 2, "full_phase", nn.initializers.normal(0.01)

@@ -203,11 +203,13 @@ class ARCvT3(ARModule):
                 # the first unit sees no spin under the strict mask: without a learned start its features are
                 # the zero-init biases, and every LayerNorm of that zero-variance vector multiplies the gradient
                 # by 1/sqrt(eps) (|J| ~ 1e40 after the stack, VMC stuck at the uniform state)
-                start = self.param(
-                    "start",
-                    nn.initializers.normal(self.start_init),
-                    (self.channels[0],),
-                    DTYPE,
+                start = self.first_unit_start(
+                    self.param(
+                        "start",
+                        nn.initializers.normal(self.start_init),
+                        (self.channels[0],),
+                        DTYPE,
+                    )
                 )
                 first = jnp.asarray((urank == 0)[None, :, :, None], DTYPE)
                 h = h + first * start

@@ -133,6 +133,29 @@ def modules(hi, L):
             phase="conditional",
             first_unit_norm=False,
         ),
+        "ARCvT3_table": ARCvT3(
+            hilbert=hi,
+            lattice_size=L,
+            n_CP_blocks=(1, 1),
+            channels=(8, 8),
+            attn_heads=(2, 2),
+            strides=((1, 2), (1, 1)),
+            phase="conditional",
+            start_init=1.0,
+            first_unit_table=True,
+        ),
+        "ARViT2D_mix_table": ARViT2D(
+            hilbert=hi,
+            lattice_size=L,
+            token_size=(1, 2),
+            embedding_d=8,
+            n_heads=2,
+            n_blocks=1,
+            phase="both",
+            start_init=1.0,
+            start_mode="first",
+            first_unit_table=True,
+        ),
         "ARCNN_diagonal": ARCNN(
             hilbert=hi, lattice_size=L, channels=(8, 8), order="diagonal"
         ),
@@ -871,6 +894,37 @@ def test_first_unit_norm_off_keeps_the_start_gradient_from_blowing_up(cls):
     assert tree(_first_unit_model(cls).init(jax.random.PRNGKey(1), X2)) == tree(
         _first_unit_model(cls, first_unit_norm=False).init(jax.random.PRNGKey(1), X2)
     )
+
+
+# ----------------------------------------------------------------- first unit as a free table
+@pytest.mark.parametrize("cls", ["ARViT2D", "ARCvT3"])
+def test_first_unit_table_gives_free_first_conditionals_and_a_frozen_start(cls):
+    """With first_unit_table the first unit's conditional is softmax(first_unit_logits) over the
+    Sz-allowed outcomes, whatever the rest of the network, and no gradient reaches start."""
+    hi = hilbert(8, True)
+    X = jnp.asarray(hi.random_state(jax.random.PRNGKey(0), 64), jnp.float64)
+    model = _first_unit_model(cls, start_init=1.0, first_unit_table=True)
+    p = _perturb_heads(model.init(jax.random.PRNGKey(1), X[:2]))
+    table = jnp.asarray([0.3, -1.2, 0.7, 0.1])  # K = 4 outcomes of a 1x2 token
+    p = jax.tree_util.tree_map_with_path(
+        lambda path, v: (
+            table if "first_unit_logits" in jax.tree_util.keystr(path) else v
+        ),
+        p,
+    )
+    g = model.grid()
+    first = int(np.flatnonzero(np.asarray(g.rank) == 0)[0])
+    p_first = model.apply(p, X, first, method="unit_conditional")  # (B, K)
+    expected = jax.nn.softmax(table)  # 2 of 8 spins: every outcome is allowed in Sz = 0
+    assert jnp.abs(p_first - expected[None, :]).max() < 1e-12
+
+    J = jax.jacrev(lambda q: model.apply(q, X).real)(p)
+    (start_grad,) = [
+        v
+        for path, v in jax.tree_util.tree_flatten_with_path(J)[0]
+        if "start" in jax.tree_util.keystr(path)
+    ]
+    assert jnp.abs(start_grad).max() == 0.0
 
 
 def test_first_unit_norm_off_needs_a_supporting_backbone():

@@ -101,8 +101,13 @@ class ARViT2D(ARModule):
         e = nn.Dense(self.embedding_d, dtype=DTYPE, param_dtype=DTYPE, name="Dense_0")(
             tok
         )
-        start = self.param(
-            "start", nn.initializers.normal(self.start_init), (self.embedding_d,), DTYPE
+        start = self.first_unit_start(
+            self.param(
+                "start",
+                nn.initializers.normal(self.start_init),
+                (self.embedding_d,),
+                DTYPE,
+            )
         )
 
         if self.embed == "mix":

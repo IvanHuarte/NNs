@@ -78,8 +78,10 @@ class ARCNN(ARModule):
             if (
                 i == 0 and causal
             ):  # learned start for the first unit (it sees no spin): see ARCvT3
-                start = self.param(
-                    "start", nn.initializers.normal(self.start_init), (C,), DTYPE
+                start = self.first_unit_start(
+                    self.param(
+                        "start", nn.initializers.normal(self.start_init), (C,), DTYPE
+                    )
                 )
                 h = h + jnp.asarray((urank == 0)[None, :, :, None], DTYPE) * start
             if self.causal_pool:
