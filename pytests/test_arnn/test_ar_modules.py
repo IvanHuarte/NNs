@@ -927,6 +927,32 @@ def test_first_unit_table_gives_free_first_conditionals_and_a_frozen_start(cls):
     assert jnp.abs(start_grad).max() == 0.0
 
 
+@pytest.mark.parametrize("cls", ["ARViT2D", "ARCvT3"])
+def test_freeze_start_stops_the_start_gradient_and_keeps_the_network_first_conditionals(
+    cls,
+):
+    """freeze_start: no gradient reaches start, the other parameters still get one, and the first unit's
+    conditional is the network's own (no first_unit_logits parameter, same values as the unfrozen model)."""
+    hi = hilbert(8, True)
+    X = jnp.asarray(hi.random_state(jax.random.PRNGKey(0), 64), jnp.float64)
+    frozen = _first_unit_model(cls, start_init=1.0, freeze_start=True)
+    free = _first_unit_model(cls, start_init=1.0)
+    p = _perturb_heads(frozen.init(jax.random.PRNGKey(1), X[:2]))
+    assert "first_unit_logits" not in jax.tree_util.keystr(p)
+    assert jnp.abs(frozen.apply(p, X) - free.apply(p, X)).max() == 0.0
+
+    J = jax.jacrev(lambda q: frozen.apply(q, X).real)(p)
+    grads = {
+        jax.tree_util.keystr(path): v
+        for path, v in jax.tree_util.tree_flatten_with_path(J)[0]
+    }
+    (start_grad,) = [v for k, v in grads.items() if "start" in k]
+    assert jnp.abs(start_grad).max() == 0.0
+    assert (
+        max(float(jnp.abs(v).max()) for k, v in grads.items() if "start" not in k) > 0.0
+    )
+
+
 def test_first_unit_norm_off_needs_a_supporting_backbone():
     hi = hilbert(8, True)
     model = ARCNN(hilbert=hi, lattice_size=L24, channels=(8, 8), first_unit_norm=False)

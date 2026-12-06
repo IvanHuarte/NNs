@@ -49,6 +49,9 @@ The base class adds
       start vector, and start is frozen (no gradient). No direction of the QGT
       then goes through a LayerNorm of start alone; start (fixed at its init,
       use start_init ~ 1) is only the context the later units see.
+    - freeze_start=True: start is frozen (no gradient) and the network still
+      gives the first unit's conditionals: the control of first_unit_table
+      that removes the start directions from the QGT without the free table.
 
 All the fields have defaults (flax dataclasses are not keyword-only).
 """
@@ -120,6 +123,8 @@ class ARModule(nn.Module):
         False  # True: free first-unit conditionals, frozen start (module docstring)
     )
 
+    freeze_start: bool = False  # True: start gets no gradient (module docstring)
+
     SKIPS_FIRST_UNIT_NORM = (
         False  # backbones that honour first_unit_norm=False set it to True
     )
@@ -172,8 +177,9 @@ class ARModule(nn.Module):
         return np.asarray(g.rank) == 0
 
     def first_unit_start(self, start):
-        """The learned start vector as the backbone uses it: frozen with first_unit_table."""
-        return jax.lax.stop_gradient(start) if self.first_unit_table else start
+        """The learned start vector as the backbone uses it: frozen with freeze_start or first_unit_table."""
+        is_frozen = self.freeze_start or self.first_unit_table
+        return jax.lax.stop_gradient(start) if is_frozen else start
 
     def _first_unit_override(self, values, g, name, init):
         """values (B, U, K) with the first unit's row replaced by the free parameters `name` (K,)."""
