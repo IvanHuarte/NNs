@@ -168,3 +168,31 @@ def test_mail_body_is_compact(roots):
     body = mfr.build_mail(cluster, path, manifest, "me", "me").get_body().get_content()
     assert max(len(line) for line in body.splitlines()) < 120
     assert "SelA  [cesga 123]  cold start" in body
+
+
+def test_lineage_plot_drawn_for_a_warm_start_without_it(tmp_path):
+    from test_source_history import warm
+    from test_trace_lineage import make_checkpoint
+
+    copy = tmp_path / "cesga"
+    source = make_run(copy, "S")
+    write_trace(source, "S", 80)
+    run = make_run(
+        copy,
+        "R",
+        warm_start=warm(make_checkpoint(source, "S", epoch=50), checkpoint=50),
+    )
+    finish(run, "R", job_id="7")
+    ((cluster, path, manifest),) = [
+        r
+        for r in mfr.finished_runs({"cesga": str(copy)})
+        if r[2]["slurm"]["job_id"] == "7"
+    ]
+    msg = mfr.build_mail(cluster, path, manifest, "me", "me")
+    names = [p.get_filename() for p in msg.iter_attachments()]
+    assert "Callback_R_lineage.jpeg" in names
+    assert "Lineage plot drawn here" in msg.get_body().get_content()
+    again = mfr.build_mail(
+        cluster, path, manifest, "me", "me"
+    )  # already there: not redrawn
+    assert "Lineage plot drawn here" not in again.get_body().get_content()

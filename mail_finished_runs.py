@@ -32,9 +32,9 @@ import sys
 from email.message import EmailMessage
 
 from Hydra.lineage import (
-    CONFIG2,
     MANIFEST_SUFFIX,
     read_trace,
+    selection_of,
     trace,
 )
 
@@ -114,12 +114,7 @@ def finished_runs(roots):
 
 
 def simulation_name(folder):
-    """The config2 selection of the run (e.g. CvT3OH000k33sim1d_0), or the folder name."""
-    path = os.path.join(folder, CONFIG2)
-    if os.path.isfile(path):
-        with open(path) as f:
-            return json.load(f).get("selection") or os.path.basename(folder)
-    return os.path.basename(folder)
+    return selection_of(folder)
 
 
 def subject(cluster, manifest, name):
@@ -276,12 +271,29 @@ def images(folder):
     )
 
 
+def ensure_lineage_plot(folder, maps):
+    """Draw Callback_<prefix>_lineage.jpeg from the traces of the run and of its
+    source when a warm-started run came without it (finished before the plot
+    existed). Returns a note for the mail body ("" when nothing to say)."""
+    if any(f.endswith("_lineage.jpeg") for f in os.listdir(folder)):
+        return ""
+    os.environ.setdefault("JAX_PLATFORMS", "cpu")  # plotting only: no GPU
+    from Hydra.callback.utils import lineage_callback_from_traces
+
+    try:
+        path = lineage_callback_from_traces(folder, maps)
+    except (OSError, ValueError) as e:
+        return f"\n\nLineage plot not drawn: {e}"
+    return "" if path is None else "\n\nLineage plot drawn here from the traces."
+
+
 def build_mail(cluster, manifest_path, manifest, sender, recipient, maps=()):
     folder = os.path.dirname(manifest_path)
     msg = EmailMessage()
     msg["Subject"] = subject(cluster, manifest, simulation_name(folder))
     msg["From"], msg["To"] = sender, recipient
-    body = report(cluster, manifest_path, manifest, maps)
+    lineage_note = ensure_lineage_plot(folder, maps)
+    body = report(cluster, manifest_path, manifest, maps) + lineage_note
     attach, skipped = [], []
     for path in images(folder):
         size_mb = os.path.getsize(path) / 2**20

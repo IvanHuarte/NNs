@@ -1,3 +1,5 @@
+import glob
+import json
 import os
 import warnings
 from dataclasses import dataclass
@@ -12,7 +14,12 @@ matplotlib.rcParams["figure.raise_window"] = False
 warnings.filterwarnings("ignore", message="qt.svg")
 
 from Hydra.label_utils import labels_from_artifact  # noqa: E402
-from Hydra.lineage import source_history  # noqa: E402
+from Hydra.lineage import (  # noqa: E402
+    read_trace,
+    run_prefix,
+    selection_of,
+    source_history,
+)
 
 # Older artifacts stored the energies divided by 4 (Pauli -> S units) while
 # checkpoint metrics kept the raw Hamiltonian value. New artifacts carry
@@ -328,16 +335,72 @@ def dump_lineage_callback(
     not on this machine or a source whose trace cannot be read: the end of a
     run must not fail on the plot of another run.
     """
-    try:
-        source = source_history(write_folder, maps)
-    except (OSError, ValueError, IndexError) as e:
-        print(f"lineage plot skipped: source history unreadable ({e})")
-        return None
+    source = _readable_source_history(write_folder, maps)
     if source is None:
         return None
+    current = TrainingHistory.from_log(log, int(np.prod(size)), E_ref=ed.E_ref)
+    fig = plot_lineage(
+        current,
+        source,
+        title=labels.title,
+        E_global=ed.E_global,
+        E_irrep=ed.E_irrep,
+        irrep=ed.irrep,
+        E_ref=ed.E_ref,
+        best_step=best_step,
+    )
+    return _save_lineage(fig, write_folder + "Callback_" + labels.sim)
 
-    N = int(np.prod(size))
-    current = TrainingHistory.from_log(log, N, E_ref=ed.E_ref)
+
+def lineage_callback_from_traces(run_folder, maps=()):
+    """
+    The plot of dump_lineage_callback for a run that has finished, from the
+    <prefix>_trace.txt of the run and of its source (for runs that ended before
+    the plot existed, or whose results were copied to another machine).
+    Saved as Callback_<prefix>_lineage.jpeg in the run folder; ED references
+    and the kept step come from the results json when it is there.
+    Returns the path, or None as dump_lineage_callback.
+    """
+    source = _readable_source_history(run_folder, maps)
+    trace = read_trace(run_folder)
+    if source is None or not trace or not trace["step"]:
+        return None
+    current = TrainingHistory(
+        steps=np.asarray(trace["step"]),
+        energy=np.asarray(trace["energy"]),
+        vscore=np.asarray(trace["vscore"]),
+    )
+    results = _results_of(run_folder)
+    best_step = results.get("best_step")
+    best_index = trace["step"].index(best_step) if best_step in trace["step"] else None
+    prefix = run_prefix(run_folder)
+    fig = plot_lineage(
+        current,
+        source,
+        title=selection_of(run_folder),
+        E_global=results.get("E_gr_global"),
+        E_irrep=results.get("E_gr_irrep"),
+        best_step=best_index,
+    )
+    return _save_lineage(fig, os.path.join(run_folder, "Callback_" + prefix))
+
+
+def plot_lineage(
+    current,
+    source,
+    *,
+    title,
+    E_global=None,
+    E_irrep=None,
+    irrep=None,
+    E_ref=None,
+    best_step=None,
+):
+    """
+    Figure of a source history (from Hydra.lineage.source_history, up to the
+    loaded step) followed by the TrainingHistory of the run that loaded it,
+    with a dotted line at the loaded step. best_step: index in current.
+    """
     cut = source["loaded_step"]
     n_source = len(source["step"])
     steps = np.concatenate([source["step"], cut + current.steps])
@@ -346,14 +409,14 @@ def dump_lineage_callback(
         steps=steps,
         energy=energy,
         vscore=np.concatenate([source["vscore"], current.vscore]),
-        error=_rel_error(energy, ed.E_ref),
+        error=_rel_error(energy, E_ref),
     )
     fig, ax = plot_training(
         hist,
-        title=f"{labels.title}\nfrom {source['name']}",
-        E_global=ed.E_global,
-        E_irrep=ed.E_irrep,
-        irrep=ed.irrep,
+        title=f"{title}\nfrom {source['selection']}",
+        E_global=E_global,
+        E_irrep=E_irrep,
+        irrep=irrep,
         best_step=None if best_step is None else n_source + best_step,
         xlim=steps[-1],
     )
@@ -362,8 +425,28 @@ def dump_lineage_callback(
             cut, color="black", ls=":", label=f"loaded: {source['kind']} (step {cut})"
         )
         axis.legend()
+    return fig
 
-    path = write_folder + "Callback_" + labels.sim + "_lineage.jpeg"
+
+def _readable_source_history(run_folder, maps):
+    try:
+        return source_history(run_folder, maps)
+    except (OSError, ValueError, IndexError) as e:
+        print(f"lineage plot skipped: source history unreadable ({e})")
+        return None
+
+
+def _results_of(run_folder):
+    """results of the run's results json, or {} if it has none."""
+    found = sorted(glob.glob(os.path.join(run_folder, "*results*.json")))
+    if not found:
+        return {}
+    with open(found[-1]) as f:
+        return json.load(f).get("results") or {}
+
+
+def _save_lineage(fig, file_prefix):
+    path = file_prefix + "_lineage.jpeg"
     fig.tight_layout()
     fig.savefig(path, dpi=300)
     plt.close(fig)

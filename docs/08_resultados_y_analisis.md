@@ -111,7 +111,9 @@ La lógica está en `Hydra/lineage.py` (sin JAX). Al terminar un run con arranqu
 `VMC_simulation.py` la usa para dibujar `Callback_<sim>_lineage.jpeg`: la historia del run de
 origen hasta el paso cargado (época del checkpoint, paso del mejor del keeper o `best_step`
 del JSON de resultados) y a continuación la de este run. Si el origen o su traza no están
-en la máquina, no se dibuja y el run termina igual.
+en la máquina, no se dibuja y el run termina igual. La misma gráfica se puede dibujar después
+a partir de las dos trazas (`Hydra.callback.utils.lineage_callback_from_traces`), para runs
+que terminaron antes de que existiera.
 
 ### 8.3.4 Correo al terminar: `mail_finished_runs.py`
 
@@ -123,7 +125,8 @@ manifiesto tenga `finished`:
 * cuerpo: identidad (host, GPUs, dtype, fechas, commit), mensaje de salida, estado final y
   mejores del keeper por modo y stage (E, V, paso), E50 de `_trace.txt`, velocidad del
   manifiesto y el linaje (§8.3.3) con las rutas del clúster traducidas a la copia local;
-* adjuntos: las imágenes de la carpeta del run (`Callback_*.jpeg`, también la de linaje).
+* adjuntos: las imágenes de la carpeta del run (`Callback_*.jpeg`, también la de linaje; si un
+  run con arranque en caliente no la trae, se dibuja en local con las trazas antes de enviar).
 
 Los runs ya enviados se guardan en `~/.cache/nns_mail/sent.json`; un envío fallido se
 reintenta en la siguiente ejecución. El servidor SMTP se configura en

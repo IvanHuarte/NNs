@@ -21,6 +21,7 @@ import json
 import os
 
 MANIFEST_SUFFIX = "_manifest.json"
+TRACE_SUFFIX = "_trace.txt"
 CONFIG2 = os.path.join("config_files", "config2_Hydra.json")
 BEST_MODE_PREFERENCE = ("best", "best_energy", "best_vscore", "always")
 METADATA = os.path.join("metrics", "metadata")
@@ -37,6 +38,25 @@ def find_run_folder(path):
         if parent == folder:
             return None
         folder = parent
+
+
+def run_prefix(folder):
+    """File prefix of the run (<prefix>_manifest.json, <prefix>_trace.txt), or
+    the folder name for a run without either."""
+    for suffix in (MANIFEST_SUFFIX, TRACE_SUFFIX):
+        found = sorted(glob.glob(os.path.join(folder, "*" + suffix)))
+        if found:
+            return os.path.basename(found[-1])[: -len(suffix)]
+    return os.path.basename(folder)
+
+
+def selection_of(folder):
+    """The config2 selection of the run (e.g. CvT3OH000k33sim1d_0), or the folder name."""
+    path = os.path.join(folder, CONFIG2)
+    if os.path.isfile(path):
+        with open(path) as f:
+            return json.load(f).get("selection") or os.path.basename(folder)
+    return os.path.basename(folder)
 
 
 def _manifest_path(folder):
@@ -258,9 +278,6 @@ def _state_text(source):
     return text
 
 
-TRACE_SUFFIX = "_trace.txt"
-
-
 def read_trace(folder):
     """Per-step history of a run from its <prefix>_trace.txt (written along the
     run, so it exists for runs still going): {"step", "energy", "variance",
@@ -298,7 +315,7 @@ def loaded_step(source):
 
 def source_history(path, maps=()):
     """History of the source run of the run at path, up to the state it loaded:
-    {"name", "folder", "kind", "loaded_step", "step", "energy", "variance",
+    {"name", "selection", "folder", "kind", "loaded_step", "step", "energy", "variance",
     "vscore"} for the first load_from entry. None for a cold start or when the
     source run or its trace is not on this machine."""
     run = trace(path, maps)
@@ -314,6 +331,7 @@ def source_history(path, maps=()):
     keep = [i for i, s in enumerate(history["step"]) if s <= cut]
     return {
         "name": source["run"]["name"],
+        "selection": selection_of(source["run"]["folder"]),
         "folder": source["run"]["folder"],
         "kind": source["kind"],
         "loaded_step": cut,
