@@ -8,7 +8,8 @@ A run is finished when its manifest has "finished". Each mail has
     body        report: identity, exit message, keeper bests per mode and stage,
                 E50, timing and the warm-start lineage
     attachments the images of the run folder (Callback_*.jpeg, its _lineage plot)
-Runs already mailed are kept in a state file and never mailed again.
+Runs already mailed are kept in a state file and never mailed again; a run
+found in several local copies is mailed once, under the cluster of its host.
 
     ./mail_finished_runs.py --mark-sent          first time: mark what is already finished
     ./mail_finished_runs.py --dry-run            print the mails, send nothing
@@ -25,6 +26,7 @@ import glob
 import json
 import math
 import os
+import re
 import smtplib
 import sys
 from email.message import EmailMessage
@@ -61,6 +63,13 @@ STATE = os.path.expanduser("~/.cache/nns_mail/sent.json")
 IMAGE_TYPES = {".jpeg": "jpeg", ".jpg": "jpeg", ".png": "png"}
 MAX_ATTACHMENT_MB = 15
 E50_WINDOW = 50
+# cluster of a run from the host in its manifest (a local copy may hold runs of
+# another cluster); runs on an unknown host keep the cluster of their copy
+HOST_CLUSTERS = (
+    (re.compile(r"^agpu"), "agustina"),
+    (re.compile(r"^(a100-|c\d+-\d+)"), "cesga"),
+    (re.compile(r"\.threekay$"), "garmonegro"),
+)
 
 
 def path_maps(roots):
@@ -72,15 +81,33 @@ def path_maps(roots):
     )
 
 
+def cluster_of(manifest, copy_cluster):
+    """Cluster that ran the job, from its host; copy_cluster if the host is unknown."""
+    host = manifest.get("host") or ""
+    return next(
+        (c for pattern, c in HOST_CLUSTERS if pattern.search(host)), copy_cluster
+    )
+
+
+def run_key(manifest_path):
+    """Identity of a run across local copies: its manifest file name (date + UUID)."""
+    return os.path.basename(manifest_path)
+
+
 def finished_runs(roots):
-    """(cluster, manifest path, manifest) of every finished run under the roots."""
-    for cluster, root in roots.items():
+    """(cluster, manifest path, manifest) of every finished run under the roots,
+    each run once even when several local copies hold it."""
+    seen = set()
+    for copy_cluster, root in roots.items():
         pattern = os.path.join(root, "**", "*" + MANIFEST_SUFFIX)
         for path in sorted(glob.glob(pattern, recursive=True)):
+            if run_key(path) in seen:
+                continue
             with open(path) as f:
                 manifest = json.load(f)
             if manifest.get("finished"):
-                yield cluster, path, manifest
+                seen.add(run_key(path))
+                yield cluster_of(manifest, copy_cluster), path, manifest
 
 
 def simulation_name(folder):
@@ -249,7 +276,7 @@ def load_state(path=STATE):
     if not os.path.isfile(path):
         return {}
     with open(path) as f:
-        return json.load(f)
+        return {run_key(k): v for k, v in json.load(f).items()}
 
 
 def save_state(state, path=STATE):
@@ -287,10 +314,12 @@ def main(argv=None):
 
     state = load_state(args.state)
     new = [
-        run for run in finished_runs(roots) if state.get(run[1]) != run[2]["finished"]
+        run
+        for run in finished_runs(roots)
+        if state.get(run_key(run[1])) != run[2]["finished"]
     ]
     if args.mark_sent:
-        state.update({path: manifest["finished"] for _, path, manifest in new})
+        state.update({run_key(path): manifest["finished"] for _, path, manifest in new})
         save_state(state, args.state)
         print(f"{len(new)} finished runs marked as mailed")
         return 0
@@ -315,7 +344,7 @@ def main(argv=None):
                 file=sys.stderr,
             )
             continue
-        state[path] = manifest["finished"]
+        state[run_key(path)] = manifest["finished"]
         save_state(state, args.state)
         print(f"sent: {msg['Subject']}")
     return 1 if failures else 0

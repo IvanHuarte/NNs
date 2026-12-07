@@ -131,3 +131,32 @@ def test_recorded_cluster_paths_map_to_the_local_copy(tmp_path):
             str(tmp_path) + "/",
         ),
     )
+
+
+def test_run_in_two_copies_is_mailed_once_under_its_host(tmp_path):
+    for copy in ("garmonegro", "agustina"):
+        folder = make_run(tmp_path / copy, "A")
+        finish(folder, "A", job_id="501535")
+        path = os.path.join(folder, "A_manifest.json")
+        manifest = json.load(open(path))
+        manifest["host"] = "agpul04"
+        json.dump(manifest, open(path, "w"))
+    roots = {
+        "garmonegro": str(tmp_path / "garmonegro"),
+        "agustina": str(tmp_path / "agustina"),
+    }
+    runs = list(mfr.finished_runs(roots))
+    assert [r[0] for r in runs] == ["agustina"]
+
+
+def test_cluster_from_host():
+    assert mfr.cluster_of({"host": "c208-3"}, "x") == "cesga"
+    assert mfr.cluster_of({"host": "a100-19"}, "x") == "cesga"
+    assert mfr.cluster_of({"host": "g010.threekay"}, "x") == "garmonegro"
+    assert mfr.cluster_of({"host": "laptop"}, "x") == "x"
+
+
+def test_old_state_keyed_by_path_still_counts(tmp_path):
+    state = tmp_path / "sent.json"
+    state.write_text(json.dumps({"/some/copy/run_manifest.json": "t"}))
+    assert mfr.load_state(str(state)) == {"run_manifest.json": "t"}
