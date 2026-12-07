@@ -50,6 +50,7 @@ Ejemplo:
 | `<sim>_timing.json` | s/it en mediana y p90, sin la compilación (StepTimer, §6.6) |
 | `<sim>_checkpoint.orbax/<paso>/` | Checkpoints (si están activados) |
 | `Callback_<sim>.jpeg` + `_energy.txt`, `_energy_dev.txt`, `_vscore.txt`, `_error.txt` | Gráfica e historia del entrenamiento |
+| `Callback_<sim>_lineage.jpeg` | Solo con arranque en caliente: el run de origen (de su `_trace.txt`) hasta el estado cargado, seguido de este run, con una línea en el paso cargado (§8.3.3) |
 | `<sim>_modphase_vstate.txt` | Módulo y fase (2 filas) |
 | `<ED>.txt`, `<ED>irrep_[…].txt`, `<ED>_modphase_*.txt` | Vectores y módulo/fase del ED |
 
@@ -104,6 +105,34 @@ la traza se detiene en la fuente que no está en esta máquina.
 .venv/bin/python trace_lineage.py <carpeta del run o un fichero suyo>
 .venv/bin/python trace_lineage.py <run> --map /fs/agustina/ihuarte/Escritorio/Ivan/NNs/=$HOME/Escritorio/Ivan/NNs/
 .venv/bin/python trace_lineage.py <run> --json                    # árbol en JSON
+```
+
+La lógica está en `Hydra/lineage.py` (sin JAX). Al terminar un run con arranque en caliente,
+`VMC_simulation.py` la usa para dibujar `Callback_<sim>_lineage.jpeg`: la historia del run de
+origen hasta el paso cargado (época del checkpoint, paso del mejor del keeper o `best_step`
+del JSON de resultados) y a continuación la de este run. Si el origen o su traza no están
+en la máquina, no se dibuja y el run termina igual.
+
+### 8.3.4 Correo al terminar: `mail_finished_runs.py`
+
+Para el crontab, después de `update_cluster_simulations.sh`. Recorre las copias locales de
+los resultados (`Simulations_claude_<clúster>`) y manda un correo por cada run cuyo
+manifiesto tenga `finished`:
+
+* asunto: `<clúster>(<JobId>):<selección de config2> finished!!`;
+* cuerpo: identidad (host, GPUs, dtype, fechas, commit), mensaje de salida, estado final y
+  mejores del keeper por modo y stage (E, V, paso), E50 de `_trace.txt`, velocidad del
+  manifiesto y el linaje (§8.3.3) con las rutas del clúster traducidas a la copia local;
+* adjuntos: las imágenes de la carpeta del run (`Callback_*.jpeg`, también la de linaje).
+
+Los runs ya enviados se guardan en `~/.cache/nns_mail/sent.json`; un envío fallido se
+reintenta en la siguiente ejecución. El servidor SMTP se configura en
+`~/.config/nns_mail/config.json` (la contraseña, en su propio fichero con permisos 600).
+
+```bash
+.venv/bin/python mail_finished_runs.py --mark-sent   # la primera vez: no enviar lo ya terminado
+.venv/bin/python mail_finished_runs.py --dry-run     # ver los correos sin enviarlos
+.venv/bin/python mail_finished_runs.py               # enviar los nuevos
 ```
 
 ## 8.4 El JSON de resultados

@@ -91,7 +91,7 @@ defecto (`pyproject.toml`); se ejecutan con `-m slow` o `-m gpu`.
 | `test_irreps` | ED por sectores frente al proyector denso; modos de Sequivariant y coset |
 | `test_labels` | Etiquetas estables, `arch_label`, `experiment_name` |
 | `test_run_manifest` | Manifiesto del punto y registro de runs (`query_runs.py`) |
-| `test_trace_lineage` | Linaje de arranques en caliente (`trace_lineage.py`) sobre un árbol de runs falso |
+| `test_trace_lineage` | Linaje de arranques en caliente (`trace_lineage.py`, `Hydra/lineage.py`), gráfica de linaje y correos de `mail_finished_runs.py`, sobre un árbol de runs falso |
 | `test_sampler` | Resolución del bloque del sampler, reglas, estados iniciales |
 | `test_statistics` | Calibración de las barras de error de NetKet con réplicas frente a ⟨H⟩ exacto (4x4): ~68 % dentro de 1σ y ~95 % dentro de 2σ con muestras autocorrelacionadas |
 | `test_validate_configs` | `validate_configs.py`: todos los errores a la vez, sólo las entradas seleccionadas, montaje en seco con dos stages, claves conocidas al día con la fábrica de callbacks |
