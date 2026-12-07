@@ -12,6 +12,7 @@ matplotlib.rcParams["figure.raise_window"] = False
 warnings.filterwarnings("ignore", message="qt.svg")
 
 from Hydra.label_utils import labels_from_artifact  # noqa: E402
+from Hydra.lineage import source_history  # noqa: E402
 
 # Older artifacts stored the energies divided by 4 (Pauli -> S units) while
 # checkpoint metrics kept the raw Hamiltonian value. New artifacts carry
@@ -312,6 +313,61 @@ def dump_callback(
         artifacts.update(save_history(hist, file_prefix))
 
     return artifacts
+
+
+def dump_lineage_callback(
+    log, *, ed, labels, write_folder, size, best_step=None, maps=()
+):
+    """
+    Plot of the source run (up to the state this run loaded) followed by this
+    run, on one step axis, saved as Callback_<sim>_lineage.jpeg next to the
+    callback plot. The source history comes from its <prefix>_trace.txt.
+
+    best_step: index of the kept state in this run's history (marked in gold).
+    Returns the path of the plot, or None for a cold start, a source that is
+    not on this machine or a source whose trace cannot be read: the end of a
+    run must not fail on the plot of another run.
+    """
+    try:
+        source = source_history(write_folder, maps)
+    except (OSError, ValueError, IndexError) as e:
+        print(f"lineage plot skipped: source history unreadable ({e})")
+        return None
+    if source is None:
+        return None
+
+    N = int(np.prod(size))
+    current = TrainingHistory.from_log(log, N, E_ref=ed.E_ref)
+    cut = source["loaded_step"]
+    n_source = len(source["step"])
+    steps = np.concatenate([source["step"], cut + current.steps])
+    energy = np.concatenate([source["energy"], current.energy])
+    hist = TrainingHistory(
+        steps=steps,
+        energy=energy,
+        vscore=np.concatenate([source["vscore"], current.vscore]),
+        error=_rel_error(energy, ed.E_ref),
+    )
+    fig, ax = plot_training(
+        hist,
+        title=f"{labels.title}\nfrom {source['name']}",
+        E_global=ed.E_global,
+        E_irrep=ed.E_irrep,
+        irrep=ed.irrep,
+        best_step=None if best_step is None else n_source + best_step,
+        xlim=steps[-1],
+    )
+    for axis in np.atleast_1d(ax):
+        axis.axvline(
+            cut, color="black", ls=":", label=f"loaded: {source['kind']} (step {cut})"
+        )
+        axis.legend()
+
+    path = write_folder + "Callback_" + labels.sim + "_lineage.jpeg"
+    fig.tight_layout()
+    fig.savefig(path, dpi=300)
+    plt.close(fig)
+    return path
 
 
 # ============================================================

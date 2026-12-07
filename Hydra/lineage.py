@@ -256,3 +256,66 @@ def _state_text(source):
     if "vscore" in source:
         text += f", V {source['vscore']:.4g}"
     return text
+
+
+TRACE_SUFFIX = "_trace.txt"
+
+
+def read_trace(folder):
+    """Per-step history of a run from its <prefix>_trace.txt (written along the
+    run, so it exists for runs still going): {"step", "energy", "variance",
+    "vscore"} as lists over global steps. None if the run has no trace."""
+    found = sorted(glob.glob(os.path.join(folder, "*" + TRACE_SUFFIX)))
+    if not found:
+        return None
+    rows = []
+    with open(found[-1]) as f:
+        for line in f:
+            if line.strip() and not line.startswith("#"):
+                rows.append(line.split())
+    # columns: step stage local_step energy variance vscore
+    return {
+        "step": [int(r[0]) for r in rows],
+        "energy": [float(r[3]) for r in rows],
+        "variance": [float(r[4]) for r in rows],
+        "vscore": [float(r[5]) for r in rows],
+    }
+
+
+def loaded_step(source):
+    """Global step of the source run whose state was loaded, from a source of
+    trace(): checkpoint epoch, keeper-best step or the results json best_step.
+    None when the source does not say."""
+    if "epoch" in source:
+        return source["epoch"]
+    if "step" in source:
+        return source["step"]
+    if source.get("resolved", "").endswith(".json"):
+        with open(source["resolved"]) as f:
+            return (json.load(f).get("results") or {}).get("best_step")
+    return None
+
+
+def source_history(path, maps=()):
+    """History of the source run of the run at path, up to the state it loaded:
+    {"name", "folder", "kind", "loaded_step", "step", "energy", "variance",
+    "vscore"} for the first load_from entry. None for a cold start or when the
+    source run or its trace is not on this machine."""
+    run = trace(path, maps)
+    source = run["sources"][0] if run["sources"] else None
+    if not source or source.get("missing") or not source.get("run"):
+        return None
+    history = read_trace(source["run"]["folder"])
+    if history is None or not history["step"]:
+        return None
+    cut = loaded_step(source)
+    if cut is None:
+        cut = history["step"][-1]
+    keep = [i for i, s in enumerate(history["step"]) if s <= cut]
+    return {
+        "name": source["run"]["name"],
+        "folder": source["run"]["folder"],
+        "kind": source["kind"],
+        "loaded_step": cut,
+        **{k: [history[k][i] for i in keep] for k in history},
+    }

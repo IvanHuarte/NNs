@@ -38,7 +38,7 @@ if os.environ.get("HYDRA_HOST_DEFAULT_DEVICE") == "1":
 
 from CouplingModel import ModelFactory
 from Hydra.callback import BestIterKeeper, Callback, Checkpoint, StepTimer
-from Hydra.callback.utils import dump_callback
+from Hydra.callback.utils import dump_callback, dump_lineage_callback
 from Hydra.display import display_simulation_settings
 from Hydra.exact_diagonalization import calc_exact_diag, irrep_exact_diag, stage_sectors
 from Hydra.label_utils import arch_label, make_labels, make_run_paths
@@ -471,6 +471,17 @@ def run_point(cfg, size, hi, paths, model_factory, sampler_setup, n_samples, n_r
         do_each_checkpoint=do_each_checkpoint,
         message=keeper.exit_msg,
     )
+    if hydra.load_model and jax.process_index() == 0:
+        lineage_plot = dump_lineage_callback(
+            log,
+            ed=ed,
+            labels=labels,
+            write_folder=paths.write_folder,
+            size=size,
+            best_step=keeper.best_step,
+        )
+        if lineage_plot is not None:
+            callback_artifacts["lineage_plot"] = lineage_plot
 
     results, mp_array_vs, mp_array_ED_global, mp_array_ED_irrep = measureNdump(
         keeper, time_exe, ed, S_operators=cfg.cm["S_operators"]
