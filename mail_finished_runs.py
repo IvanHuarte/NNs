@@ -34,7 +34,6 @@ from email.message import EmailMessage
 from Hydra.lineage import (
     CONFIG2,
     MANIFEST_SUFFIX,
-    format_tree,
     read_trace,
     trace,
 )
@@ -96,18 +95,22 @@ def run_key(manifest_path):
 
 def finished_runs(roots):
     """(cluster, manifest path, manifest) of every finished run under the roots,
-    each run once even when several local copies hold it."""
-    seen = set()
+    each run once even when several local copies hold it: the copy of the
+    cluster that ran it if there is one, else the first found."""
+    copies = {}
     for copy_cluster, root in roots.items():
         pattern = os.path.join(root, "**", "*" + MANIFEST_SUFFIX)
         for path in sorted(glob.glob(pattern, recursive=True)):
-            if run_key(path) in seen:
-                continue
             with open(path) as f:
                 manifest = json.load(f)
             if manifest.get("finished"):
-                seen.add(run_key(path))
-                yield cluster_of(manifest, copy_cluster), path, manifest
+                copies.setdefault(run_key(path), []).append(
+                    (copy_cluster, path, manifest)
+                )
+    for found in copies.values():
+        cluster = cluster_of(found[0][2], found[0][0])
+        _, path, manifest = next((c for c in found if c[0] == cluster), found[0])
+        yield cluster, path, manifest
 
 
 def simulation_name(folder):
@@ -137,15 +140,63 @@ def report(cluster, manifest_path, manifest, maps):
         f"Created: {manifest.get('created')}   finished: {manifest.get('finished')}",
         f"Commit: {(manifest.get('git') or {}).get('commit')}",
         f"Exit: {manifest.get('exit')}",
-        f"Folder: {folder}",
+        f"Folder: {short_folder(folder)}",
         "",
     ]
     lines += _results_lines(manifest.get("results_json"), folder, maps)
     lines += _trace_lines(folder)
     lines += _timing_lines(manifest.get("timing"))
     lines += ["", "Lineage (warm starts):"]
-    lines += format_tree(trace(folder, maps))
+    lines += compact_lineage(trace(folder, maps), cluster=cluster)
     return "\n".join(lines)
+
+
+def short_folder(folder):
+    """<copy>/<size>/<experiment>/.../<UUID folder>: enough to find the run, without the long middle."""
+    parts = os.path.relpath(folder, REPO).split(os.sep)
+    return (
+        os.path.join(*parts[:3], "...", parts[-1])
+        if len(parts) > 4
+        else os.path.join(*parts)
+    )
+
+
+def compact_lineage(run, depth=1, cluster=None):
+    """One line per run of the lineage tree (name, cluster, job) and one per
+    loaded state, without paths; sources of a run with several are indented.
+    cluster: of this run when already known (else from its host)."""
+    pad = "  " * depth
+    job = run.get("job_id") or "?"
+    head = f"{pad}{simulation_name(run['folder'])}  [{cluster or cluster_of(run, '?')} {job}]"
+    if run.get("cycle"):
+        return [head + "  (listed above)"]
+    if not run["sources"]:
+        return [head + "  cold start"]
+    lines = [head]
+    child_depth = depth + (1 if len(run["sources"]) > 1 else 0)
+    for source in run["sources"]:
+        loaded = "+".join(k for k in ("parameters", "sampler") if source.get(k))
+        if source.get("missing"):
+            name = os.path.basename(source["recorded"].rstrip("/"))
+            lines.append(f"{pad} <- {name}  (not in the local copies)")
+            continue
+        lines.append(f"{pad} <- {_state_short(source)}  ({loaded or 'nothing'})")
+        if source.get("run"):
+            lines += compact_lineage(source["run"], child_depth)
+    return lines
+
+
+def _state_short(source):
+    text = source["kind"]
+    if "epoch" in source:
+        text += f" epoch {source['epoch']}"
+    if "state" in source:
+        text += f" ({source['state']})"
+    values = [f"E {_num(source['energy'])}"] if "energy" in source else []
+    values += [f"V {_num(source['vscore'])}"] if "vscore" in source else []
+    if "step" in source:
+        text += f", step {source['step']}"
+    return text + (": " + ", ".join(values) if values else "")
 
 
 def _results_lines(recorded, folder, maps):

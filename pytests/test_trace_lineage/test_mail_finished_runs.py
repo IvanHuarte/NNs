@@ -147,6 +147,7 @@ def test_run_in_two_copies_is_mailed_once_under_its_host(tmp_path):
     }
     runs = list(mfr.finished_runs(roots))
     assert [r[0] for r in runs] == ["agustina"]
+    assert "/agustina/" in runs[0][1]  # the copy of the cluster that ran it
 
 
 def test_cluster_from_host():
@@ -160,3 +161,10 @@ def test_old_state_keyed_by_path_still_counts(tmp_path):
     state = tmp_path / "sent.json"
     state.write_text(json.dumps({"/some/copy/run_manifest.json": "t"}))
     assert mfr.load_state(str(state)) == {"run_manifest.json": "t"}
+
+
+def test_mail_body_is_compact(roots):
+    ((cluster, path, manifest),) = mfr.finished_runs(roots)
+    body = mfr.build_mail(cluster, path, manifest, "me", "me").get_body().get_content()
+    assert max(len(line) for line in body.splitlines()) < 120
+    assert "SelA  [cesga 123]  cold start" in body
