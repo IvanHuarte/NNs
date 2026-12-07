@@ -13,7 +13,8 @@ import pytest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../"))
 sys.path.append(ROOT)
-from trace_lineage import apply_maps, find_run_folder, format_tree, main, trace
+from Hydra.lineage import apply_maps, find_run_folder, format_tree, trace
+from trace_lineage import main
 
 COLD = {"parameters": False, "sampler": False, "checkpoint": 0, "load_from": []}
 
