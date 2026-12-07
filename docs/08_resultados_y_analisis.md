@@ -83,6 +83,29 @@ en caliente, notas y ruta del manifiesto). No entra en `pile/` ni en carpetas oc
 .venv/bin/python query_runs.py Simulations_claude --all-jobs      # y los trabajos sin manifiesto
 ```
 
+### 8.3.3 Linaje de un run: `trace_lineage.py`
+
+Recorre hacia atrás los arranques en caliente de un run hasta el arranque en frío. En cada
+paso lee `warm_start` del manifiesto (o `load_model` de `config_files/config2_Hydra.json` en
+runs anteriores al manifiesto) y dice qué estado concreto se cargó:
+
+* `*_checkpoint.orbax`: el checkpoint de la época `checkpoint`;
+* `*_best.orbax[/modo[/stageK]]`: un mejor del keeper, con su modo, stage, paso, E y V
+  (`metrics/metadata`); si faltan niveles, los que elige el cargador;
+* un JSON de resultados: el estado final de ese run;
+* una carpeta o un glob: el JSON de resultados más reciente que contenga *ahora*, que puede
+  no ser el que se cargó si después se escribieron otros runs.
+
+Acepta la carpeta del run (la del UUID) o cualquier fichero dentro de ella. Las rutas
+grabadas en otra máquina se traducen con `--map ANTES=DESPUÉS` (repetible); sin traducción,
+la traza se detiene en la fuente que no está en esta máquina.
+
+```bash
+.venv/bin/python trace_lineage.py <carpeta del run o un fichero suyo>
+.venv/bin/python trace_lineage.py <run> --map /fs/agustina/ihuarte/Escritorio/Ivan/NNs/=$HOME/Escritorio/Ivan/NNs/
+.venv/bin/python trace_lineage.py <run> --json                    # árbol en JSON
+```
+
 ## 8.4 El JSON de resultados
 
 Claves de nivel superior: `CM`, `NN`, `SIM`, `results`, `_artifacts`, `labels`, `metadata`.
