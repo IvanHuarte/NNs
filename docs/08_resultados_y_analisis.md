@@ -192,6 +192,45 @@ Construye un espacio de Hilbert **sin** restricción de Sz: el muestreo con regl
 `Exchange` se queda en el sector entrenado, pero `to_array()`, módulo/fase y fidelidades
 recorrerían el espacio completo y no son comparables con los valores del JSON.
 
+### 8.5.1 Medidas sobre cualquier estado guardado de un run
+
+`autoplots/saved_state.py` carga cualquier estado de un run (la carpeta `UUID_*`), terminado o
+no: reconstruye la red desde `config_files/` en la etapa en que se guardó el estado (la lee de
+`metrics/metadata`). Un estado se nombra así:
+
+| Nombre | Estado |
+|---|---|
+| `best`, `best_energy`, `best_vscore` | mejor del keeper en la última etapa guardada |
+| `best_energy:stage1` | mejor del keeper en la etapa 1 |
+| `checkpoint:3500` | checkpoint de la época 3500 |
+| `final` | estado final (solo runs terminados) |
+
+Cuatro scripts aceptan el mismo `RUN [--state …] [--samples] [--chunk] [--chains] [--seed]
+[--out]` (`--list` enseña los estados guardados) y escriben en `<run>/measures/<estado>/` un
+`.json` con los escalares, un `.npz` con los arrays y una figura:
+
+| Script | Qué mide | Coste |
+|---|---|---|
+| `measure_correlations.py` | C(r) = ⟨S_i·S_{i+r}⟩, dímeros x conectados D(r), S(q), S_D(q), m² = S(π,π)/N, cocientes R_AF en (π,π) y R_D en (π,0) | ≈ 3N evaluaciones por muestra (≈ una época) |
+| `measure_qgt.py` | autovalores de la matriz S de SR (QGT), rango efectivo y razón de participación | el jacobiano de un paso de SR |
+| `plot_phase_histogram.py` | histograma de arg ψ en las muestras, en bruto y relativo al signo de Marshall | una evaluación por muestra |
+| `plot_attention.py` | ViT2D: mapas α(δr) de cada cabeza posicional; CvT3: kernels depthwise de Q, K y V | solo parámetros (CPU) |
+
+Los estimadores (`Hydra/lattice_correlations.py`, `Hydra/wavefunction_diagnostics.py`) usan
+S_i·S_j = P_ij/2 − 1/4, con P_ij el intercambio de dos sitios: una evaluación de la red por par.
+La parte diagonal usa todos los sitios de referencia; la no diagonal, uno al azar por muestra
+(estimador sin sesgo del promedio de traslación, con más varianza). Los errores son errores
+estándar ingenuos (sin autocorrelación). Comprobación rápida en J1-J2: 2C(1,0) + 2(J2/J1)C(1,1),
+promediado en C4v, es la energía por sitio en unidades de S.
+
+```bash
+autoplots/measure_correlations.py <run> --state best_energy --samples 8192
+autoplots/plot_attention.py <run> --state checkpoint:3500
+```
+
+`Hydra/dynamic_plots.plot_weighted_phase_hist` hace el histograma de fases de un vector completo
+(ED); `plot_phase_histogram.py` lo hace con muestras, para cualquier tamaño.
+
 Otras utilidades (`Hydra/observables.py`): `distance_with_neel`, `distance_with_stripped`,
 `print_max_contributors`, `full_basis_state` (embebe un vector del sector Sz en la base
 completa). Gráficas (`Hydra/dynamic_plots.py`): `single_modphase_plot`,
