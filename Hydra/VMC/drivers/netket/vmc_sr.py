@@ -46,9 +46,15 @@ def _jvp_logpsi(apply_fun, params, model_state, dp, x):
     )[1]
 
 
-def fisher_norm(apply_fun, params, model_state, samples, dp, chunk=128):
+# samples per jvp of the trust region when the driver has no chunk_size_bwd
+TRUST_CHUNK_DEFAULT = 128
+
+
+def fisher_norm(apply_fun, params, model_state, samples, dp, chunk=TRUST_CHUNK_DEFAULT):
     """q = <|delta log psi - <delta log psi>|^2> over the samples for the step dp (delta log psi = O dp, one
-    forward-mode jvp): the change of the state a natural-gradient step makes (Fubini-Study / Fisher norm)."""
+    forward-mode jvp): the change of the state a natural-gradient step makes (Fubini-Study / Fisher norm).
+    The jvp runs on chunk samples at a time; the driver passes its chunk_size_bwd, since a symmetrized net
+    evaluates every sample once per group element (coset (2,2) + Z2: 8 times)."""
     dp = jax.tree_util.tree_map(
         lambda d, p: (d.real if not jnp.iscomplexobj(p) else d).astype(p.dtype),
         dp,
@@ -140,6 +146,7 @@ class VMC_SR_netket(nk.driver.VMC_SR):
             st.model_state,
             st.samples.reshape(-1, st.samples.shape[-1]),
             dp,
+            chunk=self.chunk_size_bwd or TRUST_CHUNK_DEFAULT,
         )
         hist = self._q_hist
         scale = 1.0

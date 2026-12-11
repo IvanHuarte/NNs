@@ -29,7 +29,7 @@ def test_clip_local_energies():
     assert c.real[4] < 50.0 and c.real[5] > -40.0 and c.imag[4] < 9.0
 
 
-def _driver(clip, anneal=None, trust=None):
+def _driver(clip, anneal=None, trust=None, chunk_size_bwd=None):
     hi = nk.hilbert.Spin(0.5, 6)
     g = nk.graph.Chain(6)
     H = nk.operator.Ising(hi, g, h=1.0)
@@ -45,6 +45,7 @@ def _driver(clip, anneal=None, trust=None):
         "eloc_clip": clip,
         "anneal": anneal,
         "trust": trust,
+        "chunk_size_bwd": chunk_size_bwd,
     }
     return VMC_SR_netket(H, optax.sgd(0.01), vs, setup, diag_shift=0.01), vs, H
 
@@ -137,3 +138,27 @@ def test_fisher_norm_compiles_once():
     )  # new values, same shapes: no recompilation
     fisher_norm(vs._apply_fun, vs.parameters, vs.model_state, x, dp2)
     assert _jvp_logpsi._cache_size() == n
+
+
+def test_trust_region_evaluates_in_the_driver_chunks(monkeypatch):
+    """The jvp of the trust region runs on chunk_size_bwd samples at a time (a symmetrized net evaluates each
+    sample once per group element, so a fixed larger chunk ran out of GPU memory), with the same q."""
+    from Hydra.VMC.drivers.netket import vmc_sr
+
+    d, vs, _ = _driver(None, trust={"c": 4.0}, chunk_size_bwd=16)
+    vs.reset()
+    _, dp = d._loss_and_update()
+    chunks = []
+    fisher_norm = vmc_sr.fisher_norm
+
+    def spy(*args, chunk):
+        chunks.append(chunk)
+        return fisher_norm(*args, chunk=chunk)
+
+    monkeypatch.setattr(vmc_sr, "fisher_norm", spy)
+    d._trust_region(dp)
+    assert chunks == [16]
+    x = vs.samples.reshape(-1, 6)
+    q16 = fisher_norm(vs._apply_fun, vs.parameters, vs.model_state, x, dp, chunk=16)
+    q256 = fisher_norm(vs._apply_fun, vs.parameters, vs.model_state, x, dp, chunk=256)
+    assert np.isclose(q16, q256, rtol=1e-10)
