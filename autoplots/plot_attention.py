@@ -6,13 +6,19 @@ What the mixing layers of one saved state learned, read from its parameters
 - ViT2D (positional attention): every head mixes tokens with weights
   alpha(dr) that depend only on the token offset dr, not on the input. Maps
   of alpha(dr) per block and head, and |alpha| against the token distance.
-- CvT3: attention depends on the input; its fixed part are the depthwise
-  kernels of the Q, K and V convolutions. Mean |kernel| over channels per
-  kernel offset, per block.
+- CvT3: attention depends on the input; its fixed part are the depthwise 3x3
+  kernels that build Q, K and V from each site's neighbourhood, one kernel
+  per channel. Their leading patterns: the right singular vectors of the
+  (channels x 9) kernel matrix, each with its share of the squared norm (an
+  "identity" pattern is a bright centre, a gradient is red on one side and
+  blue on the other, a checkerboard is a staggered (Neel-like) filter).
+
+Maps use a blue-white-red scale centered on zero, with a colour bar.
 
     autoplots/plot_attention.py RUN [--state best]
 
-Writes <run>/measures/<state>/attention.{json,npz,png}.
+Writes <run>/measures/<state>/attention.{json,npz,png,pdf} (ViT) or
+kernels.{png,pdf} (CvT).
 """
 
 import argparse
@@ -25,6 +31,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from autoplots import measure_style  # noqa: E402
 from autoplots.saved_state import (  # noqa: E402
     add_state_arguments,
     parse_state_spec,
@@ -36,6 +43,7 @@ from autoplots.saved_state import (  # noqa: E402
 POSITIONAL_WEIGHT = "alpha_delta"
 QKV_DEPTHWISE = re.compile(r"DepthPointwiseConv_([012])/Conv_0/kernel$")
 QKV_NAMES = ("Q", "K", "V")
+N_PATTERNS = 3  # leading kernel patterns shown per Q/K/V
 
 
 class NoAttentionParametersError(ValueError):
@@ -98,7 +106,7 @@ def positional_attention_maps(leaves):
 
 
 def qkv_kernel_maps(leaves):
-    """{'<stage>_<block>_<Q|K|V>': mean |kernel| over channels} of CvT3."""
+    """{'<stage>_<block>_<Q|K|V>': depthwise kernels (kh, kw, channels)} of CvT3."""
     maps = {}
     for path, value in leaves.items():
         match = QKV_DEPTHWISE.search(path)
@@ -110,8 +118,21 @@ def qkv_kernel_maps(leaves):
             f"stage{stage.group(1) if stage else 0}_block{block.group(1) if block else 0}"
             f"_{QKV_NAMES[int(match.group(1))]}"
         )
-        maps[key] = np.abs(value).mean(axis=(2, 3))  # (kh, kw)
+        maps[key] = value[:, :, 0, :]  # depthwise: (kh, kw, 1, channels)
     return dict(sorted(maps.items(), key=lambda kv: _numbers(kv[0])))
+
+
+def kernel_patterns(kernels, n_patterns):
+    """(patterns (n, kh, kw), shares (n,)): the leading right singular vectors
+    of the (channels x kh*kw) kernel matrix, unit norm, signed so that their
+    largest entry is positive, and their share of the total squared norm."""
+    kh, kw, channels = kernels.shape
+    matrix = kernels.reshape(kh * kw, channels).T
+    _, singular, rows = np.linalg.svd(matrix, full_matrices=False)
+    patterns = rows[:n_patterns]
+    signs = np.sign(patterns[np.arange(len(patterns)), np.abs(patterns).argmax(1)])
+    shares = singular**2 / np.sum(singular**2)
+    return (patterns * signs[:, None]).reshape(-1, kh, kw), shares[:n_patterns]
 
 
 def token_distance(shape):
@@ -131,7 +152,12 @@ def _summaries(positional, kernels):
             "mean_distance": float((weight * distance).sum() / weight.sum()),
         }
     for key, kernel in kernels.items():
-        summary[key] = {"center_weight": float(kernel[1, 1] / kernel.sum())}
+        weight = np.abs(kernel).mean(axis=2)
+        _, shares = kernel_patterns(kernel, N_PATTERNS)
+        summary[key] = {
+            "center_weight": float(weight[1, 1] / weight.sum()),
+            "pattern_shares": [float(s) for s in shares],
+        }
     return summary
 
 
@@ -140,87 +166,138 @@ def _numbers(key):
 
 
 def plot_positional(out, positional, tag):
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
+    """One map per block (row) and head (column), each scaled by its own
+    max |alpha| (given in the title) so that all share one colour bar; and the
+    head-averaged decay of |alpha| with the token distance per block."""
+    plt = measure_style.pyplot()
     blocks = sorted({k.split("_")[0] for k in positional}, key=_numbers)
     heads = sorted({k.split("_")[1] for k in positional}, key=_numbers)
     fig, axes = plt.subplots(
         len(blocks),
-        len(heads) + 1,
-        figsize=(2.2 * (len(heads) + 1), 2.2 * len(blocks)),
+        len(heads),
+        figsize=(0.95 * len(heads) + 0.9, 1.05 * len(blocks) + 0.5),
         squeeze=False,
+        layout="constrained",
     )
+    image = None
     for b, block in enumerate(blocks):
         for h, head in enumerate(heads):
             ax = axes[b, h]
-            alpha = positional.get(f"{block}_{head}")
-            if alpha is None:
-                ax.axis("off")
-                continue
-            limit = np.abs(alpha).max()
-            ax.imshow(
-                np.fft.fftshift(alpha).T,
-                origin="lower",
-                cmap="RdBu_r",
-                vmin=-limit,
-                vmax=limit,
-            )
-            ax.set_title(f"{block} {head}", fontsize=7)
             ax.set_xticks([])
             ax.set_yticks([])
-        ax = axes[b, -1]
-        for head in heads:
             alpha = positional.get(f"{block}_{head}")
-            if alpha is not None:
-                ax.plot(
-                    token_distance(alpha.shape).ravel(),
-                    np.abs(alpha).ravel(),
-                    ".",
-                    ms=3,
-                )
-        ax.set_xlabel("token distance", fontsize=7)
-        ax.set_ylabel(r"$|\alpha|$", fontsize=7)
+            if alpha is None:
+                ax.set_frame_on(False)
+                continue
+            image = _plot_alpha(ax, alpha)
+            scale = np.abs(alpha).max()
+            ax.set_title(f"h{h} ({scale:.2g})", fontsize=6.5)
+        axes[b, 0].set_ylabel(block, fontsize=7)
+    if image is not None:
+        fig.colorbar(
+            image,
+            ax=axes,
+            fraction=0.02,
+            pad=0.01,
+            label=r"$\alpha(\Delta\mathbf{r})/\max|\alpha|$",
+        )
     fig.suptitle(
-        f"ViT positional attention alpha(dr), centered at dr = 0 ({tag})", fontsize=9
+        r"ViT positional attention between tokens, centered on $\Delta\mathbf{r}=0$ "
+        f"(x); $\\max|\\alpha|$ in brackets ({tag})",
+        fontsize=8,
     )
-    fig.tight_layout()
-    path = os.path.join(out, "attention.png")
-    fig.savefig(path, dpi=150)
-    print(f"plot: {path}")
+    measure_style.save(fig, out, "attention")
+    _plot_attention_range(out, positional, blocks, tag)
+
+
+def _plot_alpha(ax, alpha):
+    """alpha / max|alpha| over token offsets, centered on dr = 0 (marked)."""
+    ht, wt = alpha.shape
+    image = ax.imshow(
+        np.fft.fftshift(alpha / np.abs(alpha).max()).T,
+        origin="lower",
+        cmap=measure_style.DIVERGING,
+        vmin=-1,
+        vmax=1,
+        extent=(
+            -(ht // 2) - 0.5,
+            ht - ht // 2 - 0.5,
+            -(wt // 2) - 0.5,
+            wt - wt // 2 - 0.5,
+        ),
+    )
+    ax.plot(0, 0, "kx", ms=3, mew=0.6)
+    return image
+
+
+def _plot_attention_range(out, positional, blocks, tag):
+    plt = measure_style.pyplot()
+    fig, ax = plt.subplots(figsize=(3.4, 2.5))
+    colors = (
+        measure_style.BLUE,
+        measure_style.ORANGE,
+        measure_style.GREEN,
+        measure_style.PINK,
+    )
+    for b, block in enumerate(blocks):
+        maps = [a for k, a in positional.items() if k.startswith(block + "_")]
+        distance = token_distance(maps[0].shape)
+        weight = np.mean([np.abs(a) / np.abs(a).max() for a in maps], axis=0)
+        shells = np.unique(np.round(distance, 6))
+        mean = [weight[np.isclose(distance, d)].mean() for d in shells]
+        ax.plot(shells, mean, "o-", ms=3, lw=0.8, color=colors[b % 4], label=block)
+    ax.set_xlabel("token distance (tokens)")
+    ax.set_ylabel(r"$\langle|\alpha|/\max|\alpha|\rangle_\mathrm{heads}$")
+    ax.set_ylim(0, None)
+    ax.legend()
+    ax.set_title(f"range of the positional attention ({tag})")
+    measure_style.save(fig, out, "attention_range")
 
 
 def plot_kernels(out, kernels, tag):
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
+    plt = measure_style.pyplot()
     blocks = sorted({k.rsplit("_", 1)[0] for k in kernels}, key=_numbers)
+    n_cols = len(QKV_NAMES) * N_PATTERNS
     fig, axes = plt.subplots(
-        len(blocks), 3, figsize=(6, 2 * len(blocks)), squeeze=False
+        len(blocks),
+        n_cols,
+        figsize=(0.75 * n_cols + 0.8, 0.95 * len(blocks) + 0.6),
+        squeeze=False,
+        layout="constrained",
     )
+    image = None
     for b, block in enumerate(blocks):
+        axes[b, 0].set_ylabel(block.replace("_", "\n"), fontsize=7)
         for c, name in enumerate(QKV_NAMES):
-            ax = axes[b, c]
             kernel = kernels.get(f"{block}_{name}")
-            if kernel is None:
-                ax.axis("off")
-                continue
-            image = ax.imshow(kernel.T, origin="lower", cmap="viridis")
-            fig.colorbar(image, ax=ax, fraction=0.046)
-            ax.set_title(f"{block} {name}", fontsize=7)
-            ax.set_xticks([])
-            ax.set_yticks([])
+            patterns, shares = (
+                kernel_patterns(kernel, N_PATTERNS) if kernel is not None else ([], [])
+            )
+            for p in range(N_PATTERNS):
+                ax = axes[b, c * N_PATTERNS + p]
+                ax.set_xticks([])
+                ax.set_yticks([])
+                if p >= len(patterns):
+                    ax.set_frame_on(False)
+                    continue
+                image = ax.imshow(
+                    patterns[p].T,
+                    origin="lower",
+                    cmap=measure_style.DIVERGING,
+                    vmin=-1,
+                    vmax=1,
+                )
+                ax.set_title(f"{name}$_{p + 1}$ {100 * shares[p]:.0f}%", fontsize=6.5)
+    if image is not None:
+        fig.colorbar(
+            image, ax=axes, fraction=0.02, pad=0.01, label="pattern weight (unit norm)"
+        )
     fig.suptitle(
-        f"CvT depthwise Q/K/V kernels, mean |w| over channels ({tag})", fontsize=9
+        "CvT depthwise Q/K/V kernels: leading patterns over channels, "
+        f"% of squared norm ({tag})",
+        fontsize=8,
     )
-    fig.tight_layout()
-    path = os.path.join(out, "kernels.png")
-    fig.savefig(path, dpi=150)
-    print(f"plot: {path}")
+    measure_style.save(fig, out, "kernels")
 
 
 if __name__ == "__main__":

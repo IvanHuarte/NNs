@@ -207,14 +207,17 @@ no: reconstruye la red desde `config_files/` en la etapa en que se guardó el es
 
 Cuatro scripts aceptan el mismo `RUN [--state …] [--samples] [--chunk] [--chains] [--seed]
 [--out]` (`--list` enseña los estados guardados) y escriben en `<run>/measures/<estado>/` un
-`.json` con los escalares, un `.npz` con los arrays y una figura:
+`.json` con los escalares, un `.npz` con los arrays y una figura (`.png` y `.pdf`, con el estilo de
+las figuras del artículo, `autoplots/measures.mplstyle`; mapas en azul-blanco-rojo centrados en
+cero y con barra de color). `measure_correlations.py` y `plot_phase_histogram.py` aceptan
+`--replot` para redibujar desde el `.json` y el `.npz` sin muestrear:
 
 | Script | Qué mide | Coste |
 |---|---|---|
-| `measure_correlations.py` | C(r) = ⟨S_i·S_{i+r}⟩, dímeros x conectados D(r), S(q), S_D(q), m² = S(π,π)/N, cocientes R_AF en (π,π) y R_D en (π,0) | ≈ 3N evaluaciones por muestra (≈ una época) |
+| `measure_correlations.py` | C(r) = ⟨S_i·S_{i+r}⟩, dímeros x conectados D(r), factores de estructura S(q) y S_D(q), m² = S(π,π)/N, cocientes R_AF en (π,π) y R_D en (π,0). Figura: por fila (espín, dímero) el mapa en r, el decaimiento con \|r\| (ejes y diagonal) y S(q) por Γ–X–M–Γ (dímeros: Γ–X–M–Y–Γ) | ≈ 3N evaluaciones por muestra (≈ una época) |
 | `measure_qgt.py` | autovalores de la matriz S de SR (QGT), rango efectivo y razón de participación | el jacobiano de un paso de SR |
-| `plot_phase_histogram.py` | histograma de arg ψ en las muestras, en bruto y relativo al signo de Marshall | una evaluación por muestra |
-| `plot_attention.py` | ViT2D: mapas α(δr) de cada cabeza posicional; CvT3: kernels depthwise de Q, K y V | solo parámetros (CPU) |
+| `plot_phase_histogram.py` | histograma de arg ψ en las muestras; la etiqueta da la realidad \|⟨e^{2iφ}⟩\| y el acuerdo \|⟨e^{i(φ−πN↑^A)}⟩\| con las reglas de signo de Néel (Marshall) y de las dos stripes | una evaluación por muestra |
+| `plot_attention.py` | ViT2D: mapas α(δr)/max\|α\| de cada cabeza posicional y su alcance medio por bloque (`attention_range`); CvT3: los 3 patrones principales (SVD sobre canales) de los kernels depthwise de Q, K y V, con su % de norma | solo parámetros (CPU) |
 
 Los estimadores (`Hydra/lattice_correlations.py`, `Hydra/wavefunction_diagnostics.py`) usan
 S_i·S_j = P_ij/2 − 1/4, con P_ij el intercambio de dos sitios: una evaluación de la red por par.

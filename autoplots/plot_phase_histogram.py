@@ -1,17 +1,24 @@
 #!/home/ihuarte/Escritorio/Ivan/NNs/.venv/bin/python
 """
-Histograms of the phases arg psi(sigma) of one saved state on its samples
-(drawn from |psi|^2), raw and relative to the Marshall sign
-(-1)^(up spins on the x + y even sublattice), both centered on their circular
-mean. A real state shows two peaks (0 and pi); the Marshall-relative weight
-near 0 measures how close the sign structure is to Marshall's.
+Histogram of the phases arg psi(sigma) of one saved state on its samples
+(drawn from |psi|^2), centered on their circular mean and shown on
+[-pi/2, 3pi/2) with bins centered on 0 and pi: a real state shows two spikes,
+at 0 and pi; a state with momentum k (2k != 0) covers the circle.
+
+The label gives
+- reality = |<exp(2 i phase)>|: 1 for a real state, about 0 for a complex one;
+- the agreement |<exp(i (phase - pi N_up^A))>| with the sign rules of the
+  Neel (Marshall) and stripe orders (Hydra.wavefunction_diagnostics.SIGN_RULES):
+  1 when every sampled amplitude follows the rule.
 
     autoplots/plot_phase_histogram.py RUN [--state best] [--samples 8192]
+    autoplots/plot_phase_histogram.py RUN --replot     # redraw, no sampling
 
-Writes <run>/measures/<state>/phases.{json,npz,png}.
+Writes <run>/measures/<state>/phases.{json,npz,png,pdf}.
 """
 
 import argparse
+import json
 import os
 import sys
 from pathlib import Path
@@ -20,6 +27,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from autoplots import measure_style  # noqa: E402
 from autoplots.saved_state import (  # noqa: E402
     add_state_arguments,
     load_saved_state,
@@ -27,8 +35,7 @@ from autoplots.saved_state import (  # noqa: E402
     write_summary,
 )
 
-N_BINS = 90
-NEAR_ZERO = np.pi / 4  # |phase| below this counts as "Marshall-like"
+N_BINS = 120
 
 
 def main():
@@ -36,10 +43,29 @@ def main():
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     add_state_arguments(ap)
+    ap.add_argument(
+        "--replot", action="store_true", help="redraw from phases.{json,npz}"
+    )
     args = ap.parse_args()
     spec, out = resolve_cli_state(args)
+    if args.replot:
+        phases, summary = _load(out)
+    else:
+        phases, summary = measure(args, spec)
+        write_summary(out, "phases", summary)
+        np.savez(os.path.join(out, "phases.npz"), phases=phases)
+    plot(out, phases, summary)
 
-    from Hydra.wavefunction_diagnostics import marshall_sign_agreement, sample_phases
+
+def measure(args, spec):
+    """(centered phases, summary) of the state named by the CLI options."""
+    from Hydra.wavefunction_diagnostics import (
+        SIGN_RULES,
+        centered_phases,
+        reality,
+        sample_phases,
+        sign_rule_agreement,
+    )
 
     run = load_saved_state(
         args.run,
@@ -48,52 +74,70 @@ def main():
         chunk_size=args.chunk,
         n_chains=args.chains,
     )
-    phases, relative = sample_phases(
-        run.vstate, chunk_size=run.vstate.chunk_size or 1024
-    )
+    sigma, phase = sample_phases(run.vstate, chunk_size=run.vstate.chunk_size or 1024)
     summary = {
         "run": os.path.abspath(args.run),
         "state": spec.tag,
         "stage": run.stage,
         "L": run.size[0],
-        "n_samples": int(phases.size),
-        "marshall_sign_agreement": marshall_sign_agreement(relative),
-        "fraction_marshall_like": float(np.mean(np.abs(relative) < NEAR_ZERO)),
-        "phase_std": float(np.std(phases)),
+        "n_samples": int(phase.size),
+        "reality": reality(phase),
+        "sign_rule_agreement": {
+            name: sign_rule_agreement(sigma, phase, q) for name, q in SIGN_RULES.items()
+        },
     }
-    write_summary(out, "phases", summary)
-    np.savez(os.path.join(out, "phases.npz"), phases=phases, marshall_relative=relative)
-    plot(out, phases, relative, summary)
+    return centered_phases(phase), summary
 
 
-def plot(out, phases, relative, summary):
-    import matplotlib
+def _load(out):
+    with open(os.path.join(out, "phases.json")) as f:
+        summary = json.load(f)
+    if "sign_rule_agreement" not in summary:
+        raise SystemExit(
+            f"{out}/phases.json predates the sign-rule agreements: rerun without "
+            "--replot"
+        )
+    return np.load(os.path.join(out, "phases.npz"))["phases"], summary
 
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
 
-    fig, axes = plt.subplots(1, 2, figsize=(8, 3.4), sharey=True)
-    bins = np.linspace(-np.pi, np.pi, N_BINS + 1)
-    for ax, values, label in (
-        (axes[0], phases, r"$\arg\psi(\sigma)$"),
-        (axes[1], relative, r"$\arg\psi(\sigma) - \pi N_\uparrow^A(\sigma)$"),
-    ):
-        ax.hist(values, bins=bins, density=True)
-        ax.set_xlabel(label + " (rad)")
-        ax.set_xticks([-np.pi, 0, np.pi], [r"$-\pi$", "0", r"$\pi$"])
-    axes[0].set_ylabel(r"density over samples $\sim|\psi|^2$")
-    axes[1].set_title(
-        f"Marshall agreement <cos> = {summary['marshall_sign_agreement']:.3f}",
-        fontsize=9,
+def plot(out, phases, summary):
+    plt = measure_style.pyplot()
+    fig, ax = plt.subplots(figsize=(4.6, 2.5))
+    width = 2 * np.pi / N_BINS
+    low = -np.pi / 2 - width / 2  # bin centers fall on 0 and pi
+    shown = low + np.mod(phases - low, 2 * np.pi)
+    bins = low + width * np.arange(N_BINS + 1)
+    ax.hist(shown, bins=bins, density=True, color=measure_style.BLUE)
+    ax.set_xlim(bins[0], bins[-1])
+    ax.set_xticks(
+        [-np.pi / 2, 0, np.pi / 2, np.pi, 3 * np.pi / 2],
+        [r"$-\pi/2$", "0", r"$\pi/2$", r"$\pi$", r"$3\pi/2$"],
     )
-    fig.suptitle(
-        f"L = {summary['L']}, {summary['state']}, {summary['n_samples']} samples",
-        fontsize=10,
+    ax.set_xlabel(r"$\arg\psi(\sigma) - \overline{\arg\psi}$")
+    ax.set_ylabel(r"density of samples $\sigma\sim|\psi|^2$")
+    lines = [f"reality: {summary['reality']:.3f}", "sign-rule agreement:"]
+    lines += [
+        f"  {_math_label(name)}: {value:.3f}"
+        for name, value in summary["sign_rule_agreement"].items()
+    ]
+    ax.text(  # outside the axes: the spikes reach the top
+        1.03,
+        0.97,
+        "\n".join(lines),
+        transform=ax.transAxes,
+        va="top",
+        fontsize=7,
+        bbox=measure_style.TEXT_BOX,
     )
-    fig.tight_layout()
-    path = os.path.join(out, "phases.png")
-    fig.savefig(path, dpi=150)
-    print(f"plot: {path}")
+    ax.set_title(
+        f"{summary['L']}x{summary['L']}, {summary['state']} "
+        f"(stage {summary['stage']}), {summary['n_samples']} samples"
+    )
+    measure_style.save(fig, out, "phases")
+
+
+def _math_label(name):
+    return name.replace("pi", r"$\pi$").replace("Neel", "Néel")
 
 
 if __name__ == "__main__":

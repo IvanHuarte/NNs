@@ -20,6 +20,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from autoplots import measure_style  # noqa: E402
 from autoplots.saved_state import (  # noqa: E402
     add_state_arguments,
     load_saved_state,
@@ -75,25 +76,20 @@ def main():
 
 
 def plot(out, eig, summary):
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    fig, ax = plt.subplots(figsize=(5, 3.6))
-    ax.semilogy(np.arange(1, eig.size + 1), eig / eig[0], lw=1)
-    ax.set_xlabel("eigenvalue index")
+    plt = measure_style.pyplot()
+    fig, ax = plt.subplots(figsize=(3.4, 2.5))
+    ax.semilogy(
+        np.arange(1, eig.size + 1), eig / eig[0], lw=1, color=measure_style.BLUE
+    )
+    ax.set_xlabel("eigenvalue index $k$")
     ax.set_ylabel(r"$\lambda_k / \lambda_1$")
     ax.set_title(
-        f"QGT, L = {summary['L']}, {summary['state']}: PR = "
-        f"{summary['participation_ratio']:.1f}, "
-        f"{summary['n_samples']} samples, {summary['n_parameters']} params",
+        f"QGT, {summary['L']}x{summary['L']}, {summary['state']}: PR = "
+        f"{summary['participation_ratio']:.1f}\n"
+        f"{summary['n_samples']} samples, {summary['n_parameters']} parameters",
         fontsize=8,
     )
-    fig.tight_layout()
-    path = os.path.join(out, "qgt.png")
-    fig.savefig(path, dpi=150)
-    print(f"plot: {path}")
+    measure_style.save(fig, out, "qgt")
 
 
 if __name__ == "__main__":

@@ -14,32 +14,51 @@ import numpy as np
 
 from .lattice_correlations import flat_samples, lattice_side, log_values
 
+# Sign rules (-1)^(up spins on sublattice A) of collinear orders, keyed by the
+# ordering vector Q in units of pi; A = sites with Q . r / pi even.
+SIGN_RULES = {
+    "Marshall (Neel)": (1, 1),
+    "stripe (pi,0)": (1, 0),
+    "stripe (0,pi)": (0, 1),
+}
+
 
 def sample_phases(vstate, *, chunk_size=1024):
-    """
-    Phases arg psi(sigma) of the samples, wrapped to (-pi, pi], and the same
-    phases relative to the Marshall sign (-1)^(number of up spins on the
-    sublattice x + y even). Both are shifted by the circular mean so that a
-    global phase does not matter. Returns (phases, marshall_relative).
-    """
+    """(sigma, phases): the samples (n_samples, N), sigma = +-1, and the phases
+    arg psi(sigma) of their amplitudes."""
     sigma = flat_samples(vstate)
     phase = np.asarray(jnp.imag(log_values(vstate, sigma, chunk_size)))
-    relative = phase - np.pi * marshall_up_count(np.asarray(sigma))
-    return _centered(phase), _centered(relative)
+    return np.asarray(sigma), phase
 
 
-def marshall_up_count(sigma):
-    """Number of up spins on sublattice A (x + y even), per sample."""
+def up_count_on_sublattice(sigma, q_units_of_pi):
+    """Number of up spins on sublattice A (Q . r / pi even), per sample."""
     L = lattice_side(sigma.shape[1])
     i = np.arange(L * L)
-    on_a = (i // L + i % L) % 2 == 0
+    qx, qy = q_units_of_pi
+    on_a = (qx * (i // L) + qy * (i % L)) % 2 == 0
     return (sigma[:, on_a] > 0).sum(axis=1)
 
 
-def marshall_sign_agreement(marshall_relative):
-    """<cos(phase - Marshall phase)>: 1 for a state with the Marshall sign
-    structure, about 0 for unrelated signs."""
-    return float(np.mean(np.cos(marshall_relative)))
+def sign_rule_agreement(sigma, phase, q_units_of_pi):
+    """|<exp(i (phase - pi N_up^A))>| over the samples: 1 when every amplitude
+    follows the sign rule of ordering vector Q (up to a global phase), about 0
+    for unrelated or complex phases."""
+    relative = phase - np.pi * up_count_on_sublattice(sigma, q_units_of_pi)
+    return float(np.abs(np.mean(np.exp(1j * relative))))
+
+
+def reality(phase):
+    """|<exp(2 i phase)>|: 1 for a real state (phases 0 or pi up to a global
+    phase), about 0 when the phases cover the circle (e.g. momentum k with
+    2k != 0)."""
+    return float(np.abs(np.mean(np.exp(2j * phase))))
+
+
+def centered_phases(phase):
+    """Phases shifted by their circular mean and wrapped to (-pi, pi]."""
+    mean = np.angle(np.mean(np.exp(1j * phase)))
+    return np.angle(np.exp(1j * (phase - mean)))
 
 
 def qgt_spectrum(vstate, *, chunk_size=None):
@@ -69,8 +88,3 @@ def effective_rank(eigenvalues, relative_threshold):
 def participation_ratio(eigenvalues):
     """(sum lambda)^2 / sum lambda^2: how many directions carry the curvature."""
     return float(eigenvalues.sum() ** 2 / np.sum(eigenvalues**2))
-
-
-def _centered(phase):
-    mean = np.angle(np.mean(np.exp(1j * phase)))
-    return np.angle(np.exp(1j * (phase - mean)))

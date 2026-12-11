@@ -1,0 +1,21 @@
+# Per-state measurement figures (autoplots/measure_style.py): the look of the
+# paper figures (serif STIX, inward ticks on all sides, 300 dpi).
+font.family: serif
+font.serif: STIXGeneral, DejaVu Serif
+mathtext.fontset: stix
+font.size: 9
+axes.labelsize: 10
+axes.titlesize: 9
+axes.linewidth: 0.7
+xtick.direction: in
+ytick.direction: in
+xtick.top: True
+ytick.right: True
+xtick.major.width: 0.7
+ytick.major.width: 0.7
+legend.fontsize: 8
+legend.frameon: False
+lines.markersize: 4
+errorbar.capsize: 1.5
+savefig.dpi: 300
+savefig.bbox: tight
