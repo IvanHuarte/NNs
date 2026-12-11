@@ -72,7 +72,8 @@ def test_random_phases_are_not_real():
     assert sign_rule_agreement(sigma, phase, MARSHALL) < 0.1
 
 
-def test_qgt_spectrum_matches_dense_qgt():
+@pytest.mark.parametrize("chunk_size", [None, 12])  # 12: uneven last chunk
+def test_qgt_spectrum_matches_dense_qgt(chunk_size):
     vs = nk.vqs.MCState(
         nk.sampler.ExactSampler(nk.hilbert.Spin(0.5, 8)),
         # real parameters, complex amplitudes: the networks' (complex) mode
@@ -80,7 +81,7 @@ def test_qgt_spectrum_matches_dense_qgt():
         n_samples=32,  # 2 x 32 real rows, fewer than the 160 parameters
         seed=0,
     )
-    eig = qgt_spectrum(vs)
+    eig = qgt_spectrum(vs, chunk_size=chunk_size)
     dense = np.linalg.eigvalsh(
         np.asarray(nk.optimizer.qgt.QGTJacobianDense(vs).to_dense())
     )

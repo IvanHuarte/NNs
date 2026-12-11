@@ -215,8 +215,8 @@ cero y con barra de color). `measure_correlations.py` y `plot_phase_histogram.py
 | Script | Qué mide | Coste |
 |---|---|---|
 | `measure_correlations.py` | C(r) = ⟨S_i·S_{i+r}⟩, dímeros x conectados D(r), factores de estructura S(q) y S_D(q), m² = S(π,π)/N, cocientes R_AF en (π,π) y R_D en (π,0). Figura: por fila (espín, dímero) el mapa en r, el decaimiento con \|r\| (ejes y diagonal) y S(q) por Γ–X–M–Γ (dímeros: Γ–X–M–Y–Γ) | ≈ 3N evaluaciones por muestra (≈ una época) |
-| `measure_qgt.py` | autovalores de la matriz S de SR (QGT), rango efectivo y razón de participación | el jacobiano de un paso de SR |
-| `plot_phase_histogram.py` | histograma de arg ψ en las muestras; la etiqueta da la realidad \|⟨e^{2iφ}⟩\| y el acuerdo \|⟨e^{i(φ−πN↑^A)}⟩\| con las reglas de signo de Néel (Marshall) y de las dos stripes | una evaluación por muestra |
+| `measure_qgt.py` | autovalores de la matriz S de SR (QGT), rango efectivo y razón de participación | GPU: un bloque de `--chunk` muestras del jacobiano; RAM: el jacobiano entero, 16 × muestras × parámetros bytes (4096 × 116k = 7,6 GB) |
+| `plot_phase_histogram.py` | histograma de arg ψ en las muestras; la etiqueta da la realidad \|⟨e^{2iφ}⟩\| y el acuerdo \|⟨e^{i(φ−πN↑^A)}⟩\| con las reglas de signo de Néel (Marshall) y de las dos stripes; `--bins` (360 por defecto, múltiplo de 4) | una evaluación por muestra |
 | `plot_attention.py` | ViT2D: mapas α(δr)/max\|α\| de cada cabeza posicional y su alcance medio por bloque (`attention_range`); CvT3: los 3 patrones principales (SVD sobre canales) de los kernels depthwise de Q, K y V, con su % de norma | solo parámetros (CPU) |
 
 Los estimadores (`Hydra/lattice_correlations.py`, `Hydra/wavefunction_diagnostics.py`) usan

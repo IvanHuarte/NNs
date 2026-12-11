@@ -12,7 +12,7 @@ The label gives
   1 when every sampled amplitude follows the rule.
 
     autoplots/plot_phase_histogram.py RUN [--state best] [--samples 8192]
-    autoplots/plot_phase_histogram.py RUN --replot     # redraw, no sampling
+    autoplots/plot_phase_histogram.py RUN --replot     # redraw, no sampling (--bins 720)
 
 Writes <run>/measures/<state>/phases.{json,npz,png,pdf}.
 """
@@ -35,7 +35,7 @@ from autoplots.saved_state import (  # noqa: E402
     write_summary,
 )
 
-N_BINS = 120
+N_BINS = 360  # 1 degree wide; a multiple of 4 centers bins on 0 and pi
 
 
 def main():
@@ -46,7 +46,12 @@ def main():
     ap.add_argument(
         "--replot", action="store_true", help="redraw from phases.{json,npz}"
     )
+    ap.add_argument(
+        "--bins", type=int, default=N_BINS, help=f"multiple of 4 (default {N_BINS})"
+    )
     args = ap.parse_args()
+    if args.bins <= 0 or args.bins % 4:
+        ap.error(f"--bins must be a positive multiple of 4, got {args.bins}")
     spec, out = resolve_cli_state(args)
     if args.replot:
         phases, summary = _load(out)
@@ -54,7 +59,7 @@ def main():
         phases, summary = measure(args, spec)
         write_summary(out, "phases", summary)
         np.savez(os.path.join(out, "phases.npz"), phases=phases)
-    plot(out, phases, summary)
+    plot(out, phases, summary, n_bins=args.bins)
 
 
 def measure(args, spec):
@@ -100,13 +105,13 @@ def _load(out):
     return np.load(os.path.join(out, "phases.npz"))["phases"], summary
 
 
-def plot(out, phases, summary):
+def plot(out, phases, summary, *, n_bins=N_BINS):
     plt = measure_style.pyplot()
     fig, ax = plt.subplots(figsize=(4.6, 2.5))
-    width = 2 * np.pi / N_BINS
+    width = 2 * np.pi / n_bins
     low = -np.pi / 2 - width / 2  # bin centers fall on 0 and pi
     shown = low + np.mod(phases - low, 2 * np.pi)
-    bins = low + width * np.arange(N_BINS + 1)
+    bins = low + width * np.arange(n_bins + 1)
     ax.hist(shown, bins=bins, density=True, color=measure_style.BLUE)
     ax.set_xlim(bins[0], bins[-1])
     ax.set_xticks(

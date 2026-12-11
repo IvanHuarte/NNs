@@ -69,15 +69,46 @@ def qgt_spectrum(vstate, *, chunk_size=None):
     nonzero; they are the eigenvalues of O O^H, which is cheaper to diagonalize
     when there are more parameters than samples. Real parameters only (the
     networks here); holomorphic (complex-parameter) states are not supported.
+
+    The Jacobian is built chunk_size samples at a time on the device and kept
+    in host memory (8 x rows x parameters bytes), so only one chunk has to fit
+    on the GPU.
     """
     if any(jnp.iscomplexobj(p) for p in jax.tree_util.tree_leaves(vstate.parameters)):
         raise NotImplementedError("qgt_spectrum needs real parameters")
-    jac = nk.optimizer.qgt.QGTJacobianDense(vstate, chunk_size=chunk_size).O
-    jac = jnp.reshape(jac, (-1, jac.shape[-1]))  # complex mode: Re and Im rows
-    rows, cols = jac.shape
-    small = jac @ jnp.conj(jac.T) if rows <= cols else jnp.conj(jac.T) @ jac
-    eigenvalues = np.linalg.eigvalsh(np.asarray(small))[::-1]
+    rows = _centered_jacobian_rows(vstate, chunk_size)
+    n_rows, n_parameters = rows.shape
+    small = rows @ rows.T if n_rows <= n_parameters else rows.T @ rows
+    del rows
+    eigenvalues = np.linalg.eigvalsh(small / vstate.n_samples)[::-1]
     return np.clip(eigenvalues, 0.0, None)
+
+
+def _centered_jacobian_rows(vstate, chunk_size):
+    """Log-derivatives of the samples minus their mean, as a host float64
+    array of one row per sample (two, Re and Im, in complex mode)."""
+    samples = vstate.samples.reshape(-1, vstate.samples.shape[-1])
+    n_samples = samples.shape[0]
+    chunk_size = chunk_size or n_samples
+    mode = nk.jax.jacobian_default_mode(
+        vstate._apply_fun, vstate.parameters, vstate.model_state, samples[:1]
+    )
+    jacobian = None
+    for start in range(0, n_samples, chunk_size):
+        chunk = nk.jax.jacobian(
+            vstate._apply_fun,
+            vstate.parameters,
+            samples[start : start + chunk_size],
+            vstate.model_state,
+            mode=mode,
+            dense=True,
+        )
+        chunk = np.asarray(chunk, dtype=np.float64)
+        if jacobian is None:
+            jacobian = np.empty((n_samples, *chunk.shape[1:]))
+        jacobian[start : start + chunk.shape[0]] = chunk
+    jacobian -= jacobian.mean(axis=0)
+    return jacobian.reshape(-1, jacobian.shape[-1])
 
 
 def effective_rank(eigenvalues, relative_threshold):
