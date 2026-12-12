@@ -10,7 +10,7 @@ n_samples, folder, date}}. The index reads it as E_re, E_re_err, var_re,
 vscore_re, tau_re, R_hat_re (keeper primary mode).
 
     autoplots/reeval.py -d Simulations_claude_cesga --where "L==8 and status=='ok'"
-    autoplots/reeval.py RUN_results.json ... [--samples 65536] [--mode best] [--chunk 1024] [--force]
+    autoplots/reeval.py RUN_results.json ... [--samples 65536] [--mode best] [--chunk 1024] [--chains 256] [--force]
 
 Runs on the device JAX picks (GPU on the clusters); JAX_PLATFORMS=cpu for small lattices.
 """
@@ -27,50 +27,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from autoplots.index import load_index, select, sidecar  # noqa: E402
 
 
-def local(path, json_path):
-    """Artifact path as written by the run, or the same name next to the JSON (copied results)."""
-    path = path.rstrip("/")
-    return (
-        path
-        if os.path.exists(path)
-        else os.path.join(os.path.dirname(json_path), os.path.basename(path))
-    )
-
-
-def reeval(json_path, mode, n_samples, chunk, n_discard):
-    import jax
-
-    jax.config.update("jax_enable_x64", True)
+def reeval(json_path, mode, n_samples, chunk, n_discard, n_chains=None):
+    """Statistics of the keeper state `mode` of the run with n_samples fresh samples, from n_chains of its
+    saved chains (default all; a run trained on several GPUs saves more chains than one device can sample)."""
     import numpy as np
 
-    from CouplingModel import ModelFactory
-    from Hydra.NN.utils import load_pytree, resolve_best_orbax
-    from Hydra.saveNload import load_vstate
+    from autoplots.saved_state import load_saved_state
 
-    art = json.load(open(json_path))
-    folder = resolve_best_orbax(
-        os.path.join(local(art["_artifacts"]["best"], json_path), mode)
+    loaded = load_saved_state(
+        os.path.dirname(os.path.abspath(json_path)),
+        mode,
+        n_samples=n_samples,
+        chunk_size=chunk,
+        n_chains=n_chains,
     )
-    # stored chains come from the run's GPU count: split them over the devices here
-    n_chains = load_pytree(f"{folder}/sampler_state")["σ"].shape[0]
-    smp = art["SIM"]["sampler"]
-    for block in (smp, smp.get(smp["selection"]) or {}):
-        if "n_chains_per_rank" in block:
-            block["n_chains_per_rank"] = n_chains // jax.device_count()
-    vs = load_vstate(
-        art, params_path=f"{folder}/parameters", sampler_path=f"{folder}/sampler_state"
-    )
-    vs.chunk_size = chunk or art["SIM"]["sampler"].get("chunk_vstate")
+    vs = loaded.vstate
     vs.n_discard_per_chain = n_discard
-    vs.n_samples = n_samples
-    H = (
-        ModelFactory.init(art["CM"])
-        .get_model()
-        .cm.build_hamiltonian(
-            vs.hilbert, S_operators=art["CM"].get("S_operators", False)
-        )
-    )
-    st = vs.expect(H.to_jax_operator())
+    st = vs.expect(loaded.hamiltonian.to_jax_operator())
     E, var = float(np.real(st.mean)), float(st.variance)
     N = vs.hilbert.size
     return dict(
@@ -81,7 +54,8 @@ def reeval(json_path, mode, n_samples, chunk, n_discard):
         tau=float(st.tau_corr),
         R_hat=float(st.R_hat),
         n_samples=int(vs.n_samples),
-        folder=folder,
+        n_chains=int(vs.sampler.n_chains),
+        folder=loaded.folder,
         date=time.strftime("%Y-%m-%dT%H:%M:%S"),
     )
 
@@ -104,6 +78,12 @@ def main():
         "--discard", type=int, default=16, help="sweeps discarded per chain"
     )
     ap.add_argument(
+        "--chains",
+        type=int,
+        default=None,
+        help="saved chains to sample from (default all; fewer fit a smaller GPU)",
+    )
+    ap.add_argument(
         "--force", action="store_true", help="redo modes already in the sidecar"
     )
     a = ap.parse_args()
@@ -120,7 +100,7 @@ def main():
             print(f"[reeval] done already: {p}")
             continue
         try:
-            st = reeval(p, a.mode, a.samples, a.chunk, a.discard)
+            st = reeval(p, a.mode, a.samples, a.chunk, a.discard, a.chains)
         except Exception as e:  # one broken run must not stop the batch
             print(f"[reeval] FAILED {p}: {type(e).__name__}: {e}")
             continue
