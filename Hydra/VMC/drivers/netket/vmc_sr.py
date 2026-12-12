@@ -11,6 +11,7 @@ from netket.utils.types import Optimizer, ScalarOrSchedule
 from netket.vqs import FullSumState, MCState
 
 from ...utils import solver_dict
+from .srt_float32 import Float32JacobianError, srt_float32_jacobian
 
 
 def clip_local_energies(e, k):
@@ -84,6 +85,9 @@ class VMC_SR_netket(nk.driver.VMC_SR):
                    sample with a huge local energy driving one huge SR step). The Fisher norm
                    q = <|O dp - <O dp>|^2> of each update is compared with the median of the last w steps; when
                    q > c * median (after n steps) the update is scaled down to that norm. The direction is untouched.
+        jacobian_dtype "float32": the NTK update keeps the Jacobian in float32 (half the memory) and does the
+                   rest in float64 (srt_float32.py). Needs use_ntk true and on_the_fly false; no momentum or
+                   proj_reg. Default (absent or "float64"): netket's update.
     """
 
     _eloc_clip: float | None = struct.field(serialize=False, default=None)
@@ -94,6 +98,9 @@ class VMC_SR_netket(nk.driver.VMC_SR):
     )
     trust_info: dict | None = struct.field(
         pytree_node=False, serialize=False, default=None
+    )
+    _float32_jacobian: bool = struct.field(
+        pytree_node=False, serialize=False, default=False
     )
 
     def __init__(
@@ -112,6 +119,7 @@ class VMC_SR_netket(nk.driver.VMC_SR):
         eloc_clip = cleaned_setup.pop("eloc_clip", None)
         anneal = cleaned_setup.pop("anneal", None)
         trust = cleaned_setup.pop("trust", None)
+        jacobian_dtype = cleaned_setup.pop("jacobian_dtype", "float64")
 
         super().__init__(
             hamiltonian=hamiltonian,
@@ -125,6 +133,7 @@ class VMC_SR_netket(nk.driver.VMC_SR):
         self._anneal = anneal
         self._trust = trust
         self._q_hist = []
+        self._float32_jacobian = check_jacobian_dtype(jacobian_dtype, self)
 
     @property
     def temperature(self):
@@ -162,6 +171,8 @@ class VMC_SR_netket(nk.driver.VMC_SR):
 
     def _loss_and_update(self):
         T = self.temperature
+        if self._float32_jacobian and not isinstance(self.state, FullSumState):
+            return self._loss_and_update_float32_jacobian()
         if (not self._eloc_clip and T <= 0) or isinstance(self.state, FullSumState):
             return super().compute_loss_and_update()
         state = self.state
@@ -171,12 +182,7 @@ class VMC_SR_netket(nk.driver.VMC_SR):
         def modified(op, *args, **kwargs):
             e = local_estimators(op, *args, **kwargs)
             raw["e"] = e
-            if T > 0:
-                lp = state.log_value(state.samples)
-                e = e + T * 2.0 * jnp.real(lp).reshape(e.shape)
-            if self._eloc_clip:
-                e = clip_local_energies(e, self._eloc_clip)
-            return e
+            return self._forces(e)
 
         state.local_estimators = (
             modified  # the instance attribute shadows the method for this call only
@@ -188,6 +194,39 @@ class VMC_SR_netket(nk.driver.VMC_SR):
         self._loss_stats = nkstats.statistics(raw["e"])
         return self._loss_stats, dp
 
+    def _forces(self, e):
+        """Local energies entering the SR forces: + T 2 Re log psi (annealing), then clipped (eloc_clip)."""
+        T = self.temperature
+        if T > 0:
+            lp = self.state.log_value(self.state.samples)
+            e = e + T * 2.0 * jnp.real(lp).reshape(e.shape)
+        if self._eloc_clip:
+            e = clip_local_energies(e, self._eloc_clip)
+        return e
+
+    def _loss_and_update_float32_jacobian(self):
+        state = self.state
+        e = state.local_estimators(self._ham)
+        self._loss_stats = nkstats.statistics(e)
+        diag_shift = (
+            self.diag_shift(self.step_count)
+            if callable(self.diag_shift)
+            else self.diag_shift
+        )
+        samples = state.samples.reshape(-1, state.samples.shape[-1])
+        self._dp, self.info = srt_float32_jacobian(
+            state._apply_fun,
+            self._forces(e),
+            state.parameters,
+            state.model_state,
+            samples,
+            diag_shift=diag_shift,
+            solver_fn=self._linear_solver,
+            mode=self.mode,
+            chunk_size=self.chunk_size_bwd,
+        )
+        return self._loss_stats, self._dp
+
     def process_setup(self, setup):
 
         # Set default if argument is None
@@ -198,3 +237,26 @@ class VMC_SR_netket(nk.driver.VMC_SR):
                 setup[k] = solver_dict[v]
 
         return setup
+
+
+def check_jacobian_dtype(jacobian_dtype, driver):
+    """True for the float32-Jacobian NTK update; raises if the driver settings do not allow it."""
+    if jacobian_dtype == "float64":
+        return False
+    if jacobian_dtype != "float32":
+        raise Float32JacobianError(
+            f"jacobian_dtype = {jacobian_dtype!r}, expected 'float32' or 'float64'"
+        )
+    blocking = {
+        "use_ntk": not driver.use_ntk,
+        "on_the_fly": driver.on_the_fly,
+        "momentum": driver.momentum is not None,
+        "proj_reg": driver.proj_reg is not None,
+    }
+    bad = [k for k, v in blocking.items() if v]
+    if bad:
+        raise Float32JacobianError(
+            f"jacobian_dtype 'float32' needs use_ntk true, on_the_fly false, no momentum and no proj_reg; "
+            f"fix {bad} in VMC.vmc_sr_netket"
+        )
+    return True

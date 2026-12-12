@@ -129,6 +129,7 @@ M = 0), `Mmax` (todo arriba o abajo), `null`. Con `sz_total: 0` use `Exchange` y
 | `chunk_size_bwd` | Filas del NTK/Jacobiano por pasada. **Controla la memoria**: CvT3 8x8 con 2048 muestras por GPU necesitó 33 GiB sin trocear; con 256 cabe |
 | `momentum` | Momentum SPRING μ ∈ [0,1] (≈0.8 recomendado por NetKet); se reinicia en cada periodo |
 | `use_ntk`, `on_the_fly`, `proj_reg` | Se pasan a NetKet si se dan |
+| `jacobian_dtype` | `"float32"`: el paso NTK guarda el jacobiano en float32 (la mitad de memoria) y hace el NTK, el centrado y la solución en float64 (`srt_float32.py`). Exacto con redes float32 (sus derivadas ya son float32). Requiere `use_ntk: true` y `on_the_fly: false`, sin `momentum` ni `proj_reg`. CvT3 6x6 con coset (2,2) + Z2: 2048 muestras no caben en la 3080 con el jacobiano float64 |
 
 Si no se fija `use_ntk`, NetKet elige **NTK (minSR)** cuando hay más parámetros que muestras
 y **QGT** en caso contrario (lo imprime: «Automatic SR implementation choice»).
