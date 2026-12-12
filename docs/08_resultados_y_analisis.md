@@ -310,5 +310,14 @@ El script carga `<sim>_best.orbax/<modo>` y escribe `<json>_reeval.json` con E �
 V-score, τ y R̂. El índice lo expone como `E_re`, `E_re_err`, `vscore_re`…, por ejemplo
 `aplot y=E_re x=L yerr=E_re_err`. En el clúster usa la GPU.
 
+Las herramientas de `autoplots/` (`reeval.py`, `measure_*.py`…) no se pueden lanzar con pile
+directamente: pile arranca el script desde su carpeta y busca allí el `.venv`. Para ejecutarlas en
+la GPU, `run_tool.py` (en la raíz) las lanza a partir de un JSON de trabajo:
+
+```bash
+# <dir>/config_files/tool.json = {"script": "autoplots/reeval.py", "args": ["<results>.json", "--samples", "8192"]}
+pile -s run_tool.py -c tool.json -g 1 -J <nombre> -R <dir>
+```
+
 `autoplots/autoplot.py` (`config_plots.json`, `energyVSirrep`) sigue funcionando: energías por
 sitio desde `E_best_per_site`, grupos ordenados por valor y nombres de parámetro libres.
