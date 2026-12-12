@@ -45,6 +45,8 @@ SPIN_PATH = (
 # x dimers break the x <-> y symmetry: the path visits both X = (pi,0) and Y
 DIMER_PATH = SPIN_PATH[:3] + ((Y_POINT, "$Y$"), (GAMMA, r"$\Gamma$"))
 SIGNIFICANCE = 2  # points within this many standard errors of 0 are hollow
+# decay panels: the axis and diagonal series are drawn over the grey "other r" cloud
+OTHERS_Z, DIRECTION_Z = 2, 3
 
 
 def main():
@@ -241,7 +243,8 @@ def _plot_map(fig, ax, values, label):
 
 def _plot_decay(ax, values, error, label, series):
     """|values| against |r| on log axes: one line per direction, other
-    displacements in grey; hollow markers are within SIGNIFICANCE errors of 0."""
+    displacements in grey underneath; hollow markers are within SIGNIFICANCE
+    errors of 0."""
     from matplotlib.ticker import NullFormatter, ScalarFormatter
 
     L = values.shape[0]
@@ -251,7 +254,9 @@ def _plot_decay(ax, values, error, label, series):
     for (name, direction), color in zip(series, colors):
         others &= ~_equivalent_to(L, direction)
         idx = _direction(L, direction[0])
-        _decay_points(ax, distance[idx], values[idx], error[idx], color, name, "-")
+        _decay_points(
+            ax, distance[idx], values[idx], error[idx], color, name, "-", DIRECTION_Z
+        )
     _decay_points(
         ax,
         distance[others],
@@ -260,6 +265,7 @@ def _plot_decay(ax, values, error, label, series):
         measure_style.GREY,
         "other r",
         "",
+        OTHERS_Z,
     )
     ax.set_xscale("log")
     ax.set_yscale("log")
@@ -271,13 +277,13 @@ def _plot_decay(ax, values, error, label, series):
     ax.legend(loc="best", handlelength=1.2, fontsize=6.5)
 
 
-def _decay_points(ax, distance, values, error, color, name, line):
+def _decay_points(ax, distance, values, error, color, name, line, zorder):
     order = np.argsort(distance, kind="stable")
     distance, values, error = distance[order], values[order], error[order]
     size = np.abs(values)
     significant = size > SIGNIFICANCE * error
     if line:
-        ax.plot(distance, size, line, color=color, lw=0.8)
+        ax.plot(distance, size, line, color=color, lw=0.8, zorder=zorder)
     ax.plot([], [], line or "o", color=color, ms=3, lw=0.8, label=name)
     for mask, face in ((significant, color), (~significant, "none")):
         ax.errorbar(
@@ -289,6 +295,7 @@ def _decay_points(ax, distance, values, error, color, name, line):
             color=color,
             mfc=face,
             elinewidth=0.6,
+            zorder=zorder,
         )
 
 
