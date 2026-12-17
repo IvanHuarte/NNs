@@ -131,9 +131,9 @@ class SamplerFactory:
 
         if selection == "metropolis":
             rules_wrapper = self._init_rules()
-            sampler = MetropolisSampler(
-                hilbert=hilbert,
-                rule=rules_wrapper,
+            sampler = metropolis_sampler(
+                hilbert,
+                rules_wrapper,
                 n_chains_per_rank=self.setup["n_chains_per_rank"],
                 chunk_size=self.setup["chunk_sampler"],
             )
@@ -154,3 +154,22 @@ class SamplerFactory:
             raise NotImplementedError(f"Sampler {selection} not implemented yet")
 
         return sampler
+
+
+def metropolis_sampler(hilbert, rule, *, n_chains_per_rank, chunk_size):
+    """
+    MetropolisSampler whose network evaluations (reset and every sweep) run in
+    chunks of chunk_size chains per device (None: all the chains at once).
+
+    netket 3.22.3 validates the chunk_size passed to the constructor but never
+    stores it, so it is set afterwards.
+    """
+    if chunk_size is not None and n_chains_per_rank % chunk_size != 0:
+        raise ValueError(
+            f"chunk_sampler = {chunk_size} must divide n_chains_per_rank = "
+            f"{n_chains_per_rank} (config0 sampler)"
+        )
+    sampler = MetropolisSampler(
+        hilbert=hilbert, rule=rule, n_chains_per_rank=n_chains_per_rank
+    )
+    return sampler.replace(chunk_size=chunk_size)
