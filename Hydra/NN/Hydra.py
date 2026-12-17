@@ -24,6 +24,18 @@ from Hydra.NN.utils import (
 )
 
 
+def place_like(loaded, reference):
+    """
+    Put every leaf of a loaded pytree on the devices of the matching leaf of
+    reference (this run's state). A checkpoint restores its leaves where they
+    were saved (the sampler rng on one device), and jit refuses to mix them
+    with arrays sharded over this run's mesh.
+    """
+    return jax.tree_util.tree_map(
+        lambda leaf, ref: jax.device_put(leaf, ref.sharding), loaded, reference
+    )
+
+
 def resolve_load_path(path):
     """
     load_from entries may be a results json/orbax path (as before), a
@@ -430,17 +442,15 @@ class Hydra(NeuralNetwork):
             sampler_data = load_from_file(
                 paths[0], checkpoint=checkpoint, tag="sampler_state"
             )
-
-            sampler_state = MetropolisSamplerState(
-                σ=sampler_data["σ"],
-                rng=sampler_data["rng"],
-                rule_state=sampler_data["rule_state"],
-                log_prob=sampler_data["log_prob"],
+            vstate.sampler_state = place_like(
+                MetropolisSamplerState(
+                    σ=sampler_data["σ"],
+                    rng=sampler_data["rng"],
+                    rule_state=sampler_data["rule_state"],
+                    log_prob=sampler_data["log_prob"],
+                ),
+                vstate.sampler_state,
             )
-            # print(sampler_data, '\n')
-            # print(sampler_state, '\n')
-            vstate.sampler_state = sampler_state
-            # print(vstate.sampler_state)
         elif self.load_model["parameters"]:
             self._seed_chains(vstate, paths[0], checkpoint)
 
