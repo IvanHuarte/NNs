@@ -1,3 +1,4 @@
+import math
 from collections.abc import Callable
 
 import flax.linen as nn
@@ -10,6 +11,13 @@ from ...toolbox import CDense
 
 DTYPE = jnp.float64
 CDTYPE = jnp.complex128
+
+# Bounded heads: s = SCALE_PER_SITE * N bounds the head's log-modulus (N sites).
+SCALE_PER_SITE = 0.4
+# Variance of the BoundedOutputHead modulus kernel relative to xavier_uniform (1.0).
+# With xavier, a(z) ~ 0.37 d_model at init (~22 for d_model 60) and the tanh starts
+# saturated on small lattices (a/s ~ 1.5 on 6x6); 0.1 gives a/s ~ 0.2 there.
+MODULUS_INIT_SCALE = 0.1
 
 
 def sumation(axis):
@@ -218,6 +226,109 @@ class ComplexHead(nn.Module):
             out = jnp.ones(z.shape, dtype=DTYPE) + 1.0j * z.imag
 
         return out
+
+
+class BoundedOutputHead(nn.Module):
+    """Head with a bounded log-modulus and a separate real phase branch.
+
+    log psi = s tanh(a(z) / s) + i phi(z), with
+    a(z) = sum_j log cosh(u_j . z + c_j) and phi(z) = sum_j log cosh(w_j . z + d_j),
+    every parameter real and z the LayerNorm of the token sum (as in OutputHead).
+    s = scale_per_site * N (N sites) bounds the head's log-modulus to [0, s): the
+    small eigenvalues of the SR matrix can no longer keep sharpening an already
+    peaked |psi| when that does not lower the energy. Under Sequivariant the coset
+    sum adds up to log(s_y s_x) on top (docs/04_redes.md, section 4.6). The
+    modulus kernel starts with modulus_init_scale times the xavier variance, so
+    that a(z) starts well below s.
+
+    Input (B, ..., C); output (B, 1) complex.
+    """
+
+    d_model: int  # number of log cosh terms j in a(z) and in phi(z)
+    lattice_size: tuple[int, int]
+    scale_per_site: float = SCALE_PER_SITE
+    modulus_init_scale: float = MODULUS_INIT_SCALE
+
+    @nn.compact
+    def __call__(self, x):
+        z = _pool_tokens(x)
+        a = _sum_log_cosh(
+            _real_dense(self.d_model, self.modulus_init_scale, name="modulus")(z)
+        )
+        phi = _sum_log_cosh(_real_dense(self.d_model, 1.0, name="phase")(z))
+        s = modulus_scale(self.lattice_size, self.scale_per_site)
+        return (s * jnp.tanh(a / s) + 1j * phi).astype(CDTYPE)
+
+
+class CappedOutputHead(nn.Module):
+    """Complex log cosh head whose log-modulus is capped from above.
+
+    L(z) = log c + sum_j log cosh(w_j . z + b_j), with complex w_j, b_j, and
+    log psi = cap(Re L) + i Im L, where cap(x) = x for x <= 0 and
+    s tanh(x / s) for x > 0, s = scale_per_site * N (N sites), bounds the head's
+    log-modulus from above. z is the LayerNorm of the token sum, as in
+    OutputHead. log c is real: its imaginary part would only be a global phase,
+    but its real part sets where the cap acts. The complex kernel has the init
+    of ComplexHead: xavier sees the (C, F, 2) kernel as fan_in = F C and
+    fan_out = 2 C, about 6 times below the xavier spread, so COH starts with
+    |Re L| < 1, far below the cap.
+
+    Input (B, ..., C); output (B, 1) complex.
+    """
+
+    d_model: int  # number of log cosh terms j in L(z)
+    lattice_size: tuple[int, int]
+    scale_per_site: float = SCALE_PER_SITE
+
+    @nn.compact
+    def __call__(self, x):
+        z = _pool_tokens(x)
+        log_c = self.param("log_c", nn.initializers.zeros, (), DTYPE)
+        y = CDense(
+            self.d_model,
+            param_dtype=DTYPE,
+            kernel_init=nn.initializers.xavier_uniform(),
+            bias_init=jax.nn.initializers.zeros,
+        )(z)
+        uncapped = log_c + _sum_log_cosh(y)  # L(z)
+        s = modulus_scale(self.lattice_size, self.scale_per_site)
+        return (cap_log_modulus(uncapped.real, s) + 1j * uncapped.imag).astype(CDTYPE)
+
+
+def modulus_scale(lattice_size, scale_per_site):
+    """Bound s = scale_per_site * N of the log-modulus, N = number of sites."""
+    if scale_per_site <= 0:
+        raise ValueError(
+            f"scale_per_site={scale_per_site}: it must be positive, since "
+            "s = scale_per_site * N bounds the log-modulus of the head"
+        )
+    return scale_per_site * math.prod(lattice_size)
+
+
+def cap_log_modulus(x, s):
+    """x for x <= 0 and s tanh(x / s) for x > 0: smooth (slope 1 at 0), below s."""
+    return jnp.where(x > 0, s * jnp.tanh(x / s), x)
+
+
+def _pool_tokens(x):
+    """LayerNorm of the sum over tokens: (B, ..., C) -> (B, C)."""
+    x = x.reshape(x.shape[0], -1, x.shape[-1])
+    return nn.LayerNorm(param_dtype=DTYPE)(x.sum(axis=1))
+
+
+def _real_dense(features, init_scale, name):
+    """Dense with init_scale times the xavier_uniform variance (1.0 is xavier)."""
+    return nn.Dense(
+        features,
+        param_dtype=DTYPE,
+        kernel_init=nn.initializers.variance_scaling(init_scale, "fan_avg", "uniform"),
+        bias_init=jax.nn.initializers.zeros,
+        name=name,
+    )
+
+
+def _sum_log_cosh(y):
+    return jnp.sum(log_cosh(y), axis=-1, keepdims=True)
 
 
 class SzaboOutput(nn.Module):

@@ -10,6 +10,8 @@ from .CvTaps import CvTaps
 from .CvTexp import CvTexp
 from .CvTsquad import CvTsquad
 from .FluxFunc import (
+    BoundedOutputHead,
+    CappedOutputHead,
     ComplexHead,
     DeepOutputHead,
     FinalFF,

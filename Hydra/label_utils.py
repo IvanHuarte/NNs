@@ -166,6 +166,8 @@ HEAD_ABBR = {
     "PEPSHead": "PEPS",
     "DeepOutputHead": "DOH",
     "ComplexHead": "CH",
+    "BoundedOutputHead": "BOH",
+    "CappedOutputHead": "COH",
     "SzaboOutput": "SzO",
 }
 # Flux modules (NN/NN/FluxModules): they route other modules

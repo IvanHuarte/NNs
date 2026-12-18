@@ -162,9 +162,10 @@ se combina ψ_k(x) = Σ_t e^{−ik·t} ψ(T_t x). Coste: s_y·s_x pasadas.
 Condiciones de exactitud: backbone equivariante con padding circular que devuelva la malla
 (verificado por tests para CvT3, CvT, ViT2D y el bloque de CNNLiang con
 `window_pooling=1`; ni `CNN` ni `CNNLiang` devuelven una malla, ver §4.6); cabeza
-invariante (OutputHead, DeepOutputHead y ComplexHead suman sobre tokens; MPSHead suma
-sobre los desplazamientos del camino); lados divisibles por el stride; `coset` igual al
-stride total (producto de `strides` en CvT2/CvT3, `token_size` en ViT2D).
+invariante (OutputHead, DeepOutputHead, ComplexHead, BoundedOutputHead y CappedOutputHead
+suman sobre tokens; MPSHead suma sobre los desplazamientos del camino); lados divisibles
+por el stride; `coset` igual al stride total (producto de `strides` en CvT2/CvT3,
+`token_size` en ViT2D).
 
 > **Subespacio del stride.** Con stride (2,2) en una red L×L, los momentos (0,0),
 > (π,π), (π,0) y (0,π) comparten los mismos caracteres sobre la malla de tokens: la misma
@@ -309,9 +310,23 @@ mucho mejor que 5x5 (D4: −126.06 frente a −40.8 en 200 épocas en 8x8).
 | `OutputHead` | `d_model`, `only_phase=false` | Suma sobre tokens → LN → ramas real/imag Dense+LN → Σ log_cosh(z): `(B,1)` complejo. **Cabeza estándar con Sequivariant.** Sigue `network_dtype`. |
 | `DeepOutputHead` | `d_model` (lista), `activations_real/imag` | Como OutputHead con cadenas Dense+LN (las activaciones no llegan a aplicarse) |
 | `ComplexHead` | `d_model`, `only_phase` | Suma → LN → Dense complejo → Σ log_cosh |
+| `BoundedOutputHead` (BOH) | `d_model`, `scale_per_site=0.4`, `modulus_init_scale=0.1` | Suma sobre tokens → LN → z; log ψ = s·tanh(a(z)/s) + i·φ(z), con a(z) = Σ_j log cosh(u_j·z + c_j), φ(z) = Σ_j log cosh(w_j·z + d_j), todos los parámetros reales y sin las LN de OutputHead; s = `scale_per_site`·N. Acota log\|ψ\| de la cabeza a [0, s). El kernel de a nace con `modulus_init_scale` veces la varianza de xavier (1.0 = xavier). Por qué: el SR tiene autovalores pequeños que, sobre una ψ muy picuda, la afilan aún más aunque la energía no mejore; la cota limita cuánto puede afilarla (precedente: salida tanh de escala fija en arXiv:2011.11214). `(B,1)` complejo. Sigue `network_dtype`. |
+| `CappedOutputHead` (COH) | `d_model`, `scale_per_site=0.4` | Suma sobre tokens → LN → z; L(z) = log c + Σ_j log cosh(w_j·z + b_j), con w, b complejos (Dense complejo, como ComplexHead) y log c real entrenable (su parte imaginaria sólo sería una fase global); log ψ = cap(Re L) + i·Im L, cap(x) = x si x ≤ 0 y s·tanh(x/s) si x > 0 (pendiente 1 en 0). Acota log\|ψ\| < s sólo por arriba. Por qué: en J1-J2 1D, con esta cota convergen todos los runs, que sin ella divergían a menudo (sin comprobar aún en 2D). `(B,1)` complejo. Sigue `network_dtype`. |
 | `MPSHead` | `bond_dim`, `n_mps=2`, `init_scale=1e-2` | MPS de backflow (arXiv:2603.14425): entrada la malla `(B,H,W,C)` del backbone (con stride/token (s_y,s_x), H = L0/s_y, W = L1/s_x: un sitio del MPS por token). A_r = 1 + T·LN(x_r) (D×D complejas, T común a todos los sitios); ψ = Σ_j Σ_c Tr ∏ A sobre el camino por filas desplazado c columnas: `(B,1)` complejo, invariante bajo las traslaciones de la malla (el coset añade las del token). Coste W·N·n_mps·D³ por muestra. Para arrancar de una red entrenada: `"Transversal": {"OutputHead": {}, "MPSHead": {}}` con `init_scale=1e-3` y `load` `[["stageX0","0","0"],["stageX0","1","10"]]`. Sigue `network_dtype`. |
 | `SzaboOutput` | — | Para salidas aplanadas `(B,N,C)` |
 | `Sum`, `Mean`, `FinalFF` | — | Reductores |
+
+**Cabezas acotadas (BOH, COH).** N = L0·L1 sale de `lattice_size`, que Hydra inyecta.
+Bajo Sequivariant la cota actúa en cada coset: con `phase_mode: "angle"`,
+log|ψ_k| ≤ s + log(s_y·s_x); con `"log"` se suma además log|z| de la proyección, que no
+está acotado. Con xavier (`modulus_init_scale` 1.0), a(z) ≈ 0.37·`d_model` al inicializar
+(≈ 22 con `d_model` 60, sea cual sea la red) y la tanh de BOH nacería saturada en redes
+pequeñas: a/s ≈ 3, 1.5, 0.85 y 0.55 en 4x4, 6x6, 8x8 y 10x10, con pendiente sech²(a/s) de
+0.01, 0.2, 0.5 y 0.75 (ViT2D y CvT3, 256 configuraciones). Con el valor por defecto 0.1,
+a ≈ 3 y a/s ≈ 0.5, 0.2 y 0.08 en 4x4, 6x6 y 10x10. COH nace con |Re L| < 1, donde cap es
+casi la identidad: la cota sólo actúa si el nivel de Re L sube hasta s. Para arrancar desde una red con OutputHead, cargue sólo el
+backbone (`load` `[["stageX0","0","0"]]`): los parámetros de las cabezas no se
+corresponden.
 
 ## 4.7 Precisión numérica de la red
 

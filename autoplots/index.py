@@ -63,6 +63,8 @@ HEAD_ABBR = {
     "MPSHead": "MPS",
     "DeepOutputHead": "DOH",
     "ComplexHead": "CH",
+    "BoundedOutputHead": "BOH",
+    "CappedOutputHead": "COH",
     "SzaboOutput": "SzO",
 }
 SKIP_DIRS = {".venv", ".git", "__pycache__", ".cache"}

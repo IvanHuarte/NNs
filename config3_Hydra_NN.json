@@ -197,7 +197,16 @@
         "OutputHead":{
             "d_model": 60,
             "only_phase": false
-        },        
+        },
+        "BoundedOutputHead":{
+            "d_model": 60,
+            "scale_per_site": 0.4,
+            "modulus_init_scale": 0.1
+        },
+        "CappedOutputHead":{
+            "d_model": 60,
+            "scale_per_site": 0.4
+        },
         "DeepOutputHead":{
             "d_model": [30, 30],
             "activations_real": [0, 0],

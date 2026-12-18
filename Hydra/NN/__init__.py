@@ -26,6 +26,8 @@ from .NN.SingleModules import (
     CMLP,
     CNN,
     MLP,
+    BoundedOutputHead,
+    CappedOutputHead,
     CNNbinClsf,
     CNNClsf,
     CNNLiang,
@@ -119,6 +121,8 @@ __all_single__ = [
     "PEPSHead",
     "DeepOutputHead",
     "ComplexHead",
+    "BoundedOutputHead",
+    "CappedOutputHead",
     "SzaboOutput",
     "Sum",
     "Mean",
@@ -196,6 +200,8 @@ REGISTRY_SINGLE = {
     "PEPSHead": PEPSHead,
     "DeepOutputHead": DeepOutputHead,
     "ComplexHead": ComplexHead,
+    "BoundedOutputHead": BoundedOutputHead,
+    "CappedOutputHead": CappedOutputHead,
     "FinalFF": FinalFF,
     "SzaboOutput": SzaboOutput,
     "Sum": Sum,
@@ -237,6 +243,8 @@ LATTICE_SIZE = {
         "Factorized",
         "FactorMod",
         "SzaboOutput",
+        "BoundedOutputHead",
+        "CappedOutputHead",
     ]
 }
 
