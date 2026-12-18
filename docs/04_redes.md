@@ -159,10 +159,12 @@ se combina ψ_k(x) = Σ_t e^{−ik·t} ψ(T_t x). Coste: s_y·s_x pasadas.
 | Significado de `irrep` | Momento en la malla de salida (k = 2πn/H) | Momento de la red completa (k = 2πn/L) |
 | Simetría exacta | Sólo traslaciones por el stride (T_s); se mezclan k y k + 2πa/s | Autoestado exacto de momento de toda la red |
 
-Condiciones de exactitud: backbone equivariante con padding circular (verificado por tests
-para CvT3, CvT, ViT2D y CNNLiang con `window_pooling=1`); cabeza invariante (OutputHead,
-DeepOutputHead y ComplexHead suman sobre tokens; MPSHead suma sobre los desplazamientos del camino); lados divisibles por el stride; `coset`
-igual al stride total (producto de `strides` en CvT2/CvT3, `token_size` en ViT2D).
+Condiciones de exactitud: backbone equivariante con padding circular que devuelva la malla
+(verificado por tests para CvT3, CvT, ViT2D y el bloque de CNNLiang con
+`window_pooling=1`; ni `CNN` ni `CNNLiang` devuelven una malla, ver §4.6); cabeza
+invariante (OutputHead, DeepOutputHead y ComplexHead suman sobre tokens; MPSHead suma
+sobre los desplazamientos del camino); lados divisibles por el stride; `coset` igual al
+stride total (producto de `strides` en CvT2/CvT3, `token_size` en ViT2D).
 
 > **Subespacio del stride.** Con stride (2,2) en una red L×L, los momentos (0,0),
 > (π,π), (π,0) y (0,π) comparten los mismos caracteres sobre la malla de tokens: la misma
@@ -292,8 +294,8 @@ mucho mejor que 5x5 (D4: −126.06 frente a −40.8 en 200 épocas en 8x8).
 | `CvTaps` | CvT con *adaptive polyphase sampling* en convs con stride | Salida aplanada `(B,N′,C)`: no sirve con Sequivariant |
 | `CvTexp` | Varios kernels por bloque de atención (experimental) | Salida aplanada |
 | `VViT` | ViT con cabeza propia | Probablemente roto bajo NNWrapper |
-| `CNN` | Bloques Conv→LN→swish | Salida aplanada |
-| `CNNLiang` | Red de Liang et al. 2021 | Equivariante completa sólo con `window_pooling=1` |
+| `CNN` | Bloques Conv→LN→swish | Salida aplanada `(B,N′,C)` (o `(B,C)` con `final_architecture: []`): no sirve con Sequivariant. Los bloques son equivariantes; bastaría devolver la malla `(B,H′,W′,C)` (con `SzaboOutput`, que espera `(B,N,C)`, aplanándola antes) |
+| `CNNLiang` | Red de Liang et al. 2021 | Ansatz completo: suma la malla y devuelve `(B,1)` real, así que no sirve como backbone de Sequivariant. Equivariante completa sólo con `window_pooling=1`, pero entonces es afín en los espines (su única no linealidad es el max-pooling) |
 | `MLP`, `CMLP` | Perceptrones real y complejo | `MLP.only_phase=true` siempre falla |
 | `Jastrow_wrap`, `Factorized`, `FactorMod` | Ansätze simples | Pensados para entrada plana |
 | `CNNPh`, `EDPPh`, `CNNClsf`, `CNNbinClsf`, `CNNSzabo` | Redes de fase | Uso experimental |
