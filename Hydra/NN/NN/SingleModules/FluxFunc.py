@@ -336,7 +336,7 @@ class SzaboOutput(nn.Module):
 
     @nn.compact
     def __call__(self, x: jt.ArrayLike) -> jt.ArrayLike:
-
+        x = x.reshape(x.shape[0], -1, x.shape[-1])  # grid (B, H, W, C) -> tokens
         x_mod = nn.LayerNorm(use_scale=True, use_bias=True, param_dtype=DTYPE)(
             x.sum(axis=1)
         )

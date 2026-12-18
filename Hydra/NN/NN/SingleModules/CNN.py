@@ -7,8 +7,9 @@ DTYPE = jnp.float64
 
 
 class ConvBlock(nn.Module):
-    """A simple convolutional block with optional batch normalization and pooling.
-    It expects an already padded input, so no additional padding is applied.
+    """Conv -> LayerNorm -> activation, with optional average pooling.
+    Convolution and pooling wrap around the lattice (circular padding), so the
+    block is equivariant under the translations by its strides.
     The input shape is expected to be (batch_size, height, width, channels).
     """
 
@@ -21,7 +22,6 @@ class ConvBlock(nn.Module):
 
     @nn.compact
     def __call__(self, x: jnp.ndarray) -> jnp.ndarray:
-        # Convolución sin padding adicional
         x = nn.Conv(
             features=self.features,
             kernel_size=self.kernel,
@@ -51,7 +51,18 @@ class ConvBlock(nn.Module):
 
 
 class CNN(nn.Module):
-    """A simple 2D Convolutional Neural Network (CNN) model."""
+    """
+    Convolutional network: one ConvBlock per entry of channels.
+
+    Input (B, L0, L1, 1) or (B, L0 * L1). Output:
+    - final_architecture None: the grid (B, H', W', C), H' = L0 / s_y and
+      W' = L1 / s_x, with (s_y, s_x) the product of strides and pooling
+      strides. It is equivariant under the translations by (s_y, s_x), so the
+      CNN is a backbone for Sequivariant (coset (s_y, s_x)); heads that pool
+      tokens flatten it to (B, H' W', C).
+    - final_architecture tuple: sum over the grid, then one Dense layer per
+      entry: (B, final_architecture[-1]), or (B, C) with ().
+    """
 
     lattice_size: tuple[int, int]  # Size of the input image (height, width)
 
@@ -69,7 +80,6 @@ class CNN(nn.Module):
         x = x.reshape((-1, *self.lattice_size, 1))
         B = x.shape[0]
 
-        # Padding periódico manual
         for i in range(len(self.channels)):
             x = ConvBlock(
                 features=self.channels[i],
@@ -79,16 +89,10 @@ class CNN(nn.Module):
                 pooling_strides=self.pooling_strides[i],
             )(x)
 
-        # To work only with this module, we distinguish between real output
-        # and imaginary output (modulus + phase).
-        x = x.reshape(B, -1, x.shape[-1])
-
-        # Works with termination module by default
         if self.final_architecture is None:
             return x
 
-        else:
-            x = x.reshape(B, -1, x.shape[-1]).sum(axis=1)  # Mean pooling over spins
-            for hi in self.final_architecture:
-                x = nn.Dense(features=hi, param_dtype=DTYPE)(x)
-            return x
+        x = x.reshape(B, -1, x.shape[-1]).sum(axis=1)
+        for hi in self.final_architecture:
+            x = nn.Dense(features=hi, param_dtype=DTYPE)(x)
+        return x
