@@ -1,4 +1,5 @@
 import copy
+import itertools
 from dataclasses import dataclass
 
 import numpy as np
@@ -70,25 +71,36 @@ def recursive_value_from_key(tree, key):
     return None
 
 
-def stage_sectors(config_nn, lattice_size=None):
+def stage_symm_wrappers(config_nn):
     """
-    (symmetries, irrep) of every stage of the selected Hydra evolution,
-    applying the stage 'symm_wrapper' overrides cumulatively (as Hydra does).
-    With lattice_size, a Sequivariant backbone with output stride s > 1 and no
-    coset only fixes the momentum mod L/s: the translations become "Tx^sx",
-    "Ty^sy" (the group the network is actually symmetric under).
+    (stage name, stage config, symm_wrapper of the stage) of every stage of the
+    selected Hydra evolution, in order, with the stage 'symm_wrapper' overrides
+    applied cumulatively (as Hydra.arch_evol does).
     """
-    experiment_selection = config_nn["selection"]
-    evolution = config_nn[experiment_selection]
+    evolution = config_nn[config_nn["selection"]]
     symm_wrapper = copy.deepcopy(config_nn["symm_wrapper"])
-    sectors = []
+    stages = []
     for stage in sorted(evolution, key=lambda k: int(k[5:])):
         for name, opts in evolution[stage].get("symm_wrapper", {}).items():
             symm_wrapper.setdefault(name, {}).update(opts)
-        sectors.append(_sector(evolution[stage]["template"], symm_wrapper))
+        stages.append((stage, evolution[stage], copy.deepcopy(symm_wrapper)))
+    return stages
+
+
+def stage_sectors(config_nn, lattice_size=None):
+    """
+    (symmetries, irrep) of every stage of the selected Hydra evolution
+    (stage_symm_wrappers). With lattice_size, a Sequivariant backbone with
+    output stride s > 1 and no coset only fixes the momentum mod L/s: the
+    translations become "Tx^sx", "Ty^sy" (the group the network is actually
+    symmetric under).
+    """
+    sectors = []
+    for _, stage_config, symm_wrapper in stage_symm_wrappers(config_nn):
+        sectors.append(_sector(stage_config["template"], symm_wrapper))
         if lattice_size is not None and "Tx" in sectors[-1][0]:
             stride = _sequivariant_stride(
-                evolution[stage]["template"],
+                stage_config["template"],
                 config_nn["storage"],
                 symm_wrapper,
                 lattice_size,
@@ -170,6 +182,15 @@ def check_irreps(config_nn, stage=-1, lattice_size=None):
     return stage_sectors(config_nn, lattice_size)[stage]
 
 
+# Basis states of the exact sector tools below (irrep_exact_diag with a point
+# group, sector_dimension, commuting_operations): they list the whole basis and
+# one permutation of it per symmetry element.
+MAX_EXACT_STATES = 2**20
+# H has entries of order one; a permuted entry that differs by more than this
+# (relative to the largest one) breaks the symmetry. Permuting is exact.
+SYMMETRY_TOLERANCE = 1e-12
+
+
 def _translation_perm(all_states, hilbert, lattice_size, axis):
     """Index permutation p of a one-site translation: U|s_i> = |s_p[i]>, U|s> = |T s>."""
     grid = np.asarray(all_states).reshape(-1, *lattice_size)
@@ -177,7 +198,95 @@ def _translation_perm(all_states, hilbert, lattice_size, axis):
     return np.asarray(hilbert.states_to_numbers(shifted))
 
 
-def irrep_exact_diag(hilbert, hamiltonian, symmetries, irrep, lattice_size, tol=1e-10):
+def _site_perm(all_states, hilbert, site_permutation):
+    """Index permutation of a site permutation g: U_g|s> = |g s>, (g s) = s[g]."""
+    return np.asarray(hilbert.states_to_numbers(all_states[:, site_permutation]))
+
+
+def _flip_perm(all_states, hilbert):
+    """Index permutation of the spin flip s -> -s."""
+    if getattr(hilbert, "_total_sz", None) not in (None, 0):
+        raise ValueError("Z2 projection needs total_sz = 0 or no Sz constraint.")
+    return np.asarray(hilbert.states_to_numbers(-all_states))
+
+
+def _sector_factors(
+    hilbert, all_states, symmetries, irrep, lattice_size, point_projector
+):
+    """
+    The projector onto the sector as a product of commuting factors, each a
+    list of (index permutation, coefficient): P = prod_f sum_j c_j U_j.
+    """
+    irrep = list(irrep)
+    factors = []
+    # "Ty^s"/"Tx^s": only translations by s (strided backbone without coset),
+    # the projector then spans the momenta q + (L/s) a
+    T_stride = {
+        x.split("^")[0]: int(x.split("^")[1]) if "^" in x else 1
+        for x in symmetries
+        if x.startswith("T")
+    }
+    momentum = []
+    if T_stride:
+        for axis, name in ((0, "Ty"), (1, "Tx")):
+            q = irrep.pop(0)
+            momentum.append(q)
+            s = T_stride.get(name, 1)
+            order = lattice_size[axis] // s
+            if order > 1:
+                step = _translation_perm(all_states, hilbert, lattice_size, axis)
+                generator = step
+                for _ in range(s - 1):
+                    generator = generator[step]
+                power, factor = np.arange(len(all_states)), []
+                for n in range(order):
+                    factor.append((power, np.exp(2j * np.pi * q * n / order) / order))
+                    power = generator[power]
+                factors.append(factor)
+    if "Z2" in symmetries:
+        q = irrep.pop(0)
+        identity = np.arange(len(all_states))
+        flip = _flip_perm(all_states, hilbert)
+        factors.append([(identity, 0.5), (flip, 0.5 * (-1.0) ** q)])
+    if point_projector is not None:
+        if set(T_stride.values()) != {1} or tuple(momentum) != point_projector.momentum:
+            raise ValueError(
+                f"the point-group projector of momentum {point_projector.momentum} "
+                f"needs the exact momentum sector, got {symmetries} = "
+                f"{tuple(momentum)}"
+            )
+        # P = sum_g conj(w(g)) U_g for amplitude weights (P psi)(s) = sum_g w(g) psi(g s)
+        factors.append(
+            [
+                (_site_perm(all_states, hilbert, op.permutation), np.conj(w))
+                for op, w in zip(
+                    point_projector.operations, point_projector.weights, strict=True
+                )
+                if w != 0
+            ]
+        )
+    return factors
+
+
+def _apply_factors(factors, v):
+    for factor in factors:
+        acc = np.zeros_like(v)
+        for perm, coefficient in factor:
+            acc[perm] += coefficient * v  # (U v)[perm[i]] = v[i]
+        v = acc
+    return v
+
+
+def irrep_exact_diag(
+    hilbert,
+    hamiltonian,
+    symmetries,
+    irrep,
+    lattice_size,
+    tol=1e-10,
+    *,
+    point_projector=None,
+):
     """
     Lowest eigenpair of H inside the irrep, matrix-free.
 
@@ -185,6 +294,11 @@ def irrep_exact_diag(hilbert, hamiltonian, symmetries, irrep, lattice_size, tol=
         P = 1/|G| sum_n chi(q, n) U^n,   U|s> = |T s>,
         chi_T(q, n) = exp(+2 pi i q n / L),   chi_Z2(q, n) = (-1)^(q n),
     irrep = (q_y, q_x[, q_Z2]) with the translations ordered as lattice axes (0, 1).
+
+    point_projector: a primitive projector of the point group at the same
+    exact momentum (Hydra.little_groups.LittleGroup.projector); the sector is
+    then (q, z2, rho, row). Its weights are those of the amplitudes,
+    (P psi)(s) = sum_g w(g) psi(g s), so U_g enters with conj(w(g)).
 
     Symmetries act as index permutations on the basis (never as matrices) and
     the eigenpair comes from Lanczos on  A = H P + c (1 - P):  H commutes with P,
@@ -198,52 +312,12 @@ def irrep_exact_diag(hilbert, hamiltonian, symmetries, irrep, lattice_size, tol=
     dim = H.shape[0]
 
     irrep_label = tuple(irrep)
-    irrep = list(irrep)
-    # (permutation, order, q) per generator, in the order of `irrep`
-    generators = []
-    # "Ty^s"/"Tx^s": only translations by s (strided backbone without coset),
-    # the projector then spans the momenta q + (L/s) a
-    T_stride = {
-        x.split("^")[0]: int(x.split("^")[1]) if "^" in x else 1
-        for x in symmetries
-        if x.startswith("T")
-    }
-    if T_stride:
-        for axis, name in ((0, "Ty"), (1, "Tx")):
-            q = irrep.pop(0)
-            s = T_stride.get(name, 1)
-            if lattice_size[axis] // s > 1:
-                perm = _translation_perm(all_states, hilbert, lattice_size, axis)
-                for _ in range(s - 1):
-                    perm = perm[
-                        _translation_perm(all_states, hilbert, lattice_size, axis)
-                    ]
-                generators.append((perm, lattice_size[axis] // s, q, "T"))
-    if "Z2" in symmetries:
-        q = irrep.pop(0)
-        if getattr(hilbert, "_total_sz", None) not in (None, 0):
-            raise ValueError("Z2 projection needs total_sz = 0 or no Sz constraint.")
-        perm = np.asarray(hilbert.states_to_numbers(-all_states))
-        generators.append((perm, 2, q, "Z2"))
-
-    def char(kind, q, n, order):
-        return (-1.0) ** (q * n) if kind == "Z2" else np.exp(2j * np.pi * q * n / order)
-
-    def apply_U(v, perm):  # (U v)[perm[i]] = v[i]
-        w = np.empty_like(v)
-        w[perm] = v
-        return w
+    factors = _sector_factors(
+        hilbert, all_states, symmetries, irrep, lattice_size, point_projector
+    )
 
     def P(v):
-        # The group is abelian and a direct product: P = prod_g P_g
-        for perm, order, q, kind in generators:
-            acc = np.zeros_like(v)
-            u = v
-            for n in range(order):
-                acc += char(kind, q, n, order) * u
-                u = apply_U(u, perm)
-            v = acc / order
-        return v
+        return _apply_factors(factors, v)
 
     # Gershgorin bound: c above the whole spectrum of H
     c = float(abs(H).sum(axis=1).max()) + 1.0
@@ -265,6 +339,85 @@ def irrep_exact_diag(hilbert, hamiltonian, symmetries, irrep, lattice_size, tol=
     x_ED /= np.linalg.norm(x_ED)
 
     return E_gr_irrep, x_ED
+
+
+def sector_dimension(
+    hilbert, symmetries, irrep, lattice_size, *, point_projector=None
+) -> int:
+    """
+    Dimension of the sector of irrep_exact_diag (same arguments): tr P, as
+    sum over the elements of the group of their coefficient times the number
+    of basis states they fix.
+    """
+    _check_exact_size(hilbert)
+    all_states = np.asarray(hilbert.all_states())
+    factors = _sector_factors(
+        hilbert, all_states, symmetries, irrep, lattice_size, point_projector
+    )
+    trace = 0.0
+    identity = np.arange(len(all_states))
+    for terms in itertools.product(*factors):
+        perm, coefficient = identity, 1.0
+        for term_perm, term_coefficient in terms:
+            perm, coefficient = term_perm[perm], coefficient * term_coefficient
+        trace += coefficient * np.count_nonzero(perm == identity)
+    dimension = round(trace.real)
+    if abs(trace - dimension) > 1e-6:
+        raise ValueError(
+            f"tr P = {trace} is not an integer: {symmetries} = {tuple(irrep)} is "
+            "not a sector of a representation"
+        )
+    return dimension
+
+
+def commuting_operations(hilbert, hamiltonian, site_permutations, *, spin_flip=True):
+    """
+    Which symmetry operations commute with H, exactly on the whole basis.
+
+    Args:
+        site_permutations: {name: gather array (N,)}, (g s) = s[perm].
+        spin_flip: Also test the flip s -> -s (key "Z2"); it needs a Hilbert
+            space closed under it (total_sz = 0 or no constraint).
+
+    Returns:
+        {name: bool}: U H U^dagger == H to SYMMETRY_TOLERANCE (relative).
+
+    Raises:
+        ValueError: If the space has more than MAX_EXACT_STATES states.
+    """
+    _check_exact_size(hilbert)
+    H = sp.sparse.csr_matrix(hamiltonian.to_sparse(), copy=True)
+    all_states = np.asarray(hilbert.all_states())
+    perms = {
+        name: _site_perm(all_states, hilbert, site_permutation)
+        for name, site_permutation in site_permutations.items()
+    }
+    if spin_flip:
+        perms["Z2"] = _flip_perm(all_states, hilbert)
+    scale = abs(H).max()
+    dim = H.shape[0]
+
+    def commutes(perm):
+        U = sp.sparse.csr_matrix((np.ones(dim), (perm, np.arange(dim))), shape=H.shape)
+        difference = U @ H @ U.T - H
+        return (
+            difference.nnz == 0 or abs(difference).max() <= SYMMETRY_TOLERANCE * scale
+        )
+
+    return {name: bool(commutes(perm)) for name, perm in perms.items()}
+
+
+def fits_exact_tools(hilbert) -> bool:
+    """Whether the basis has at most MAX_EXACT_STATES states (NetKet can index it)."""
+    return hilbert.is_indexable and hilbert.n_states <= MAX_EXACT_STATES
+
+
+def _check_exact_size(hilbert):
+    if not fits_exact_tools(hilbert):
+        raise ValueError(
+            "the exact sector tools list the whole basis, at most "
+            f"MAX_EXACT_STATES = {MAX_EXACT_STATES} states; this space has more"
+        )
 
 
 def calc_exact_diag(

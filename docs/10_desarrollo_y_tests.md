@@ -21,19 +21,22 @@
 
 ```
 VMC_simulation.py        punto de entrada
+irrep_catalog.py         catálogo de grupos pequeños e irreps (§7.2)
 CouplingModel/           redes (lattice/) y Hamiltonianos (model/), ModelFactory
 Hydra/
   NN/                    constructor de redes: Hydra.py, NeuralNetwork.py, utils.py,
                          toolbox.py, precision.py, arch_diagram.py
     NN/FluxModules/      Sequential, Sequivariant, SingleModule, SplitTraining, Transversal
     NN/SingleModules/    ViT2D, CvT3, CvT…, CNN…, MLP, cabezas (FluxFunc.py), fases
-    NN/Symm/             Z2, Traslation
+    NN/Symm/             Z2, Traslation, C4v, Real
     ARNN/                redes autorregresivas (ARViT)
   schedule/              Schedule, funciones lin/exp/sig, máscaras, optimizador
   sampler/               SamplerFactory, reglas, estados iniciales
   VMC/                   VMCBuilder y drivers
   callback/              BestIterKeeper, Checkpoint, plotters, SanityMonitor, LeavesGradient
   exact_diagonalization.py, observables.py, correlations.py
+  little_groups.py       grupos pequeños del envoltorio C4v, irreps y proyectores (§4.4)
+  sector_compatibility.py  compatibilidad de sectores antes de lanzar (§4.5)
   label_utils.py         nombres de carpetas y ficheros
   saveNload.py           escritura del JSON y recarga de estados
   run_manifest.py        manifiesto de cada punto (procedencia, §8.3.1)
@@ -86,15 +89,15 @@ defecto (`pyproject.toml`); se ejecutan con `-m slow` o `-m gpu`.
 | `test_coupling_model` | J1-J2 frente a Heisenberg de NetKet, unidades, barridos |
 | `test_depthwise` | Convolución depthwise circular, `jacrev` bajo la malla de NetKet |
 | `test_diagram` | Diagrama de arquitectura |
-| `test_equivariance` | Equivariancia de CNNLiang, CvT, CvT3 (todas las opciones) y ViT2D |
+| `test_equivariance` | Equivariancia de CNNLiang, CvT, CvT3 (todas las opciones) y ViT2D; C4v (también en M y X) |
 | `test_hydra/test_multistage` | Stages, trasplante, `change_attr`, envoltorios activados en stages posteriores |
-| `test_irreps` | ED por sectores frente al proyector denso; modos de Sequivariant y coset |
+| `test_irreps` | ED por sectores frente al proyector denso; modos de Sequivariant y coset; grupos pequeños y catálogos 4x4, 6x6 y 8x8; sectores (q, z2, ρ) de J1-J2 4x4 por ED; compatibilidad de sectores y rechazo antes de lanzar |
 | `test_labels` | Etiquetas estables, `arch_label`, `experiment_name` |
 | `test_run_manifest` | Manifiesto del punto y registro de runs (`query_runs.py`) |
 | `test_trace_lineage` | Linaje de arranques en caliente (`trace_lineage.py`, `Hydra/lineage.py`), gráfica de linaje y correos de `mail_finished_runs.py`, sobre un árbol de runs falso |
 | `test_sampler` | Resolución del bloque del sampler, reglas, estados iniciales |
 | `test_statistics` | Calibración de las barras de error de NetKet con réplicas frente a ⟨H⟩ exacto (4x4): ~68 % dentro de 1σ y ~95 % dentro de 2σ con muestras autocorrelacionadas |
-| `test_validate_configs` | `validate_configs.py`: todos los errores a la vez, sólo las entradas seleccionadas, montaje en seco con dos stages, claves conocidas al día con la fábrica de callbacks |
+| `test_validate_configs` | `validate_configs.py`: todos los errores a la vez, sólo las entradas seleccionadas, montaje en seco con dos stages, claves conocidas al día con la fábrica de callbacks, sectores de simetría |
 | `test_schedule` | Códigos de submódulo, modos, diag_shift por eon |
 
 ## 10.4 Convenciones

@@ -46,7 +46,11 @@ operadores), **JAX** (GPU, diferenciación automática) y **Flax** (redes neuron
 | **Código** | Identificador de un submódulo en el árbol de parámetros (`"0"`, `"01"`, `"A"` = todo) |
 | **Contraste** | c(x) = log\|ψ(x)/ψ(Néel)\|: log-amplitud relativa al estado de Néel, la que acota `ContrastCap` |
 | **Coset** | Suma sobre los desplazamientos dentro del stride que convierte una red equivariante con stride en un autoestado exacto de momento |
-| **Irrep** | Sector de simetría `(n_y, n_x[, z2])`: momento k = 2πn/L y paridad Z2 (0 par, 1 impar) |
+| **Irrep** | Sector de simetría `(n_y, n_x[, z2])`: momento k = 2πn/L y paridad Z2 (0 par, 1 impar); con el envoltorio C4v, además una irrep puntual |
+| **Grupo pequeño G_q** | Operaciones puntuales que dejan el momento q invariante (módulo la red recíproca); sólo ellas actúan dentro del sector de q |
+| **Estrella de q** | Los momentos g·q del grupo puntual; todos tienen el mismo espectro |
+| **Irrep puntual** | Irrep ρ de G_q (A1, A2, B1, B2, E en Γ y M; A′, A″ con un solo espejo); con ella el sector es (q, z2, ρ) |
+| **Proyector primitivo** | Proyector sobre una fila de una irrep: ψ(s) → Σ_g w(g) ψ(g s) sobre G_q |
 | **V-score** | V = N·Var(E)/E²: medida intensiva de la calidad del estado |
 | **minSR / NTK** | SR resuelto en el espacio de muestras (cuando hay más parámetros que muestras) |
 | **Unidades de Pauli** | Hamiltoniano escrito con σ; para Heisenberg, E(Pauli) = 4·E(S) |

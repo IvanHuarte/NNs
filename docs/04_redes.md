@@ -211,12 +211,41 @@ por llamada, en una llamada aparte).
 * **Validación.** Al construir la red, el envoltorio lee la irrep de Sequivariant y las
   opciones de Z2 y C4v y da un ValueError si ψ(Néel) = 0 por simetría
   (e^{i(k_y+k_x)} ≠ 1; con Z2, e^{ik_y} o e^{ik_x} ≠ paridad; C4v distinto de A1) o si
-  `"symmetric"` se usa fuera de k = (0,0) con Z2 par.
+  `"symmetric"` se usa fuera de k = (0,0) con Z2 par. La misma regla se comprueba antes,
+  desde la configuración, en `validate_configs.py` y al empezar `VMC_simulation.py`
+  (§4.5, regla c).
 * **Coste.** Una configuración más por llamada. El ancla lleva una regla JVP propia
   (`jax.custom_jvp`: valor y gradiente g una vez, tangente ⟨g, dθ⟩), así que el
   jacobiano por muestra del SR no la repite por muestra: valor ×0.99 y jacobiano
   ×0.96 en CPU (SpinMPS 6x6, float32). Una regla VJP rompería el `jax.jvp` de la
   región de confianza del driver.
+
+### Envoltorio C4v
+
+Opción `irrep` (`"A1"`, `"A2"`, `"B1"`, `"B2"`; por defecto `"A1"`). Suma las 8 imágenes de
+la configuración, ψ(x) = Σ_g χ(g)·ψ_w(g x), con g = r^k s^m (r: giro de 90° del array, s:
+transposición) **alrededor del centro del array**: una plaqueta si L es par, un sitio si es
+impar. Exige red cuadrada y cuesta 8 pasadas. Con una red autorregresiva Hydra construye
+`ARC4v`, que admite además `subgroup` (`"C4"`, `"C2"`, `"Cs"`, `"D2d"`).
+
+El resultado es un autoestado exacto de momento q sólo si **todas** sus operaciones dejan q
+invariante módulo la red recíproca, es decir, si están en el grupo pequeño G_q
+(`Hydra/little_groups.py`); si no, mezcla los momentos de la estrella de q.
+
+| Momento (L par) | G_q | Irreps | ¿C4v? |
+|---|---|---|---|
+| Γ = (0, 0), M = (L/2, L/2) | C4v | A1, A2, B1, B2, E | sí |
+| X = (L/2, 0) | C2v {E, C2, σ_y, σ_x} | A1, A2, B1, B2 | no |
+| líneas Γ–X, Γ–M y X–M | un espejo | A′, A″ | no |
+| posición general | C1 | A | no |
+
+**Nombres y origen.** Una irrep se nombra por sus caracteres sobre las operaciones del
+envoltorio (los de `C4V_IRREPS`: B1 par bajo los espejos axiales σ_x, σ_y e impar bajo los
+diagonales). Con el origen en un sitio, como NetKet y las tablas cristalográficas, cada
+operación difiere en una traslación t y su carácter en exp(+2πi q·t/L). En Γ, en las líneas
+Γ–X y Γ–M y en la posición general los nombres coinciden; en una red par cambian en M
+(A1 ↔ B2, A2 ↔ B1, E igual), en X y en la línea X–M. Por ejemplo, el estado `C4v` B2 en M es
+el A1 con origen en un sitio. `irrep_catalog.py` da los dos nombres (§7.2).
 
 ### Envoltorio Traslation
 
@@ -280,6 +309,36 @@ Cada origen puede ser:
 
 Los checkpoints guardados con varias GPUs se cargan en cualquier número de dispositivos
 (restauración como arrays numpy).
+
+### Compatibilidad de sectores
+
+`VMC_simulation.py` (al empezar, antes de construir el sampler) y `validate_configs.py`
+comprueban los sectores de todos los stages (`Hydra/sector_compatibility.py`) y dan todos
+los errores a la vez (`IncompatibleSectorsError`):
+
+* **(a) Grupo puntual y momento.** Con `C4v` activo, todas sus operaciones deben estar en el
+  grupo pequeño del momento del stage (§4.4): se acepta en Γ y M y se rechaza en X. Con un
+  backbone con stride y sin coset el momento sólo está fijado módulo L/s, y se comprueba así.
+* **(b) Arranques en caliente.** Un stage con irrep puntual que carga pesos (`load` de otro
+  stage, o `stageX<i>` de `load_model`) debe cargarlos de un stage con el mismo (q, z2), y con
+  la misma irrep puntual si el origen la tenía: el envoltorio proyecta entonces el estado ya
+  entrenado de ese sector. El sector de un run de `load_from` se lee de su `config_files/`:
+  el stage del camino `_best.orbax/<modo>/stage<k>`, el del mejor estado del JSON de
+  resultados o el último; de un checkpoint, sólo si todos los stages de ese run tienen el
+  mismo sector (si no se puede leer, aviso). Sin grupo puntual, cambiar (q, z2) en un
+  arranque en caliente es lo que hacen los hermanos de una clase de stride: se anota, no es
+  error. Quitar el grupo puntual que tenía el origen da un aviso.
+
+* **(c) ContrastCap.** La regla del propio envoltorio (`sector_problem`, §4.4) sobre el
+  sector de su stage: ψ(Néel) ≠ 0 por simetría y `"symmetric"` sólo en el sector trivial.
+
+* **(d) Real.** ψ + ψ* contiene q y −q: con un momento proyectado exige q ≡ −q (módulo L/s
+  con stride), es decir 2q ≡ 0: (0, 0), (L/2, 0), (L/2, L/2).
+
+Un fallo al leer el origen de `load_from` (JSON roto, ficheros que faltan…) sólo da un aviso.
+Un Z2 con `symm_modulus` no fija una paridad: para estas reglas el stage no tiene z2.
+Los momentos se comparan como fracción de la red (q/L), así que un origen de otro tamaño se
+compara por su momento físico.
 
 ## 4.6 Catálogo de módulos simples
 

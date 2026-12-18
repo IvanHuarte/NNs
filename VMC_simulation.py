@@ -50,6 +50,7 @@ from Hydra.run_manifest import collect_manifest, update_manifest, write_manifest
 from Hydra.sampler.sampler import SamplerFactory, resolve_sampler_setup
 from Hydra.saveNload import save_results
 from Hydra.schedule.schedule import Schedule
+from Hydra.sector_compatibility import require_compatible_sectors
 from Hydra.utils import print_tree, save_config_files
 from Hydra.VMC import VMCBuilder
 
@@ -593,6 +594,10 @@ def main():
         * sampler_setup["n_samples_per_chain"]
         * sampler_setup["n_chains_per_rank"]
     )
+
+    # symmetry sectors of every stage and warm start, before any sampler or GPU work
+    for size in cfg.cm["sizes"]:
+        require_compatible_sectors(cfg.nn, size)
 
     for size in cfg.cm["sizes"]:
         paths = make_run_paths(

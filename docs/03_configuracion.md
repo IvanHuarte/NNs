@@ -220,7 +220,7 @@ Detalles en el capítulo 4.
 | Clave | Significado |
 |---|---|
 | `print_arch` | `true`: imprimir el árbol completo de parámetros |
-| `symm_wrapper` | `Traslation` y `Z2` (ambas claves deben existir). Cada una con `"on"` y sus opciones. El primero activo es el más externo |
+| `symm_wrapper` | `Traslation` y `Z2` (ambas claves deben existir) y, opcional, `C4v` (§4.4). Cada una con `"on"` y sus opciones. El primero activo es el más externo |
 | `storage` | Hiperparámetros por nombre de clase de módulo |
 
 ## 3.5 Ejemplo completo mínimo

@@ -181,3 +181,25 @@ def test_known_keys_follow_the_callback_factory():
         source = f.read()
     assert keys_read(source, "config") == validate_configs.CALLBACK_KEYS
     assert keys_read(source, "ks") == validate_configs.KEEPER_SETUP_KEYS
+
+
+def test_symmetry_sectors(configs):
+    """C4v at q = (2, 0) of the 4x4 lattice (little group C2v) is an error of
+    each stage, found without building; at (2, 2) the run passes the dry run."""
+    (_, _, config2, config3), write = configs
+    config3["storage"]["ViT2D"]["token_size"] = [1, 1]
+    config3["symm_wrapper"]["C4v"] = {"on": True, "irrep": "A1"}
+    for name in ("stage0", "stage1"):
+        config2["TestViT"][name]["template"] = {
+            "Sequivariant": {"ViT2D": {}, "OutputHead": {}, "irrep": [2, 0]}
+        }
+    errors = validate(write(), build=False).errors
+    assert [e.split(":")[0] for e in errors] == [
+        "size [4, 4], stage0",
+        "size [4, 4], stage1",
+    ]
+    assert all("C2v" in e for e in errors)
+    for name in ("stage0", "stage1"):
+        config2["TestViT"][name]["template"]["Sequivariant"]["irrep"] = [2, 2]
+    report = validate(write())
+    assert report.errors == [] and report.warnings == []

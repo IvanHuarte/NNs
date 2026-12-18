@@ -77,6 +77,45 @@ P = Π_g (1/|g|) Σ_n χ(q,n) U^n con χ_T = exp(+2πiqn/L) y χ_Z2 = (−1)^{qn
 A = H P + c(1−P) (c = cota de Gershgorin). La memoria es la de unos pocos vectores más H
 dispersa. Un sector vacío produce un error.
 
+Con `point_projector` (un proyector primitivo del catálogo, `LittleGroup.projector(nombre,
+fila)`) el sector es (q, z2, ρ, fila): se añade el factor Σ_g conj(w(g))·U_g sobre G_q.
+`sector_dimension` da la dimensión de un sector (tr P, contando los estados de la base que fija
+cada elemento del grupo) y `commuting_operations` comprueba de forma exacta qué operaciones
+conmutan con H. Estas tres funciones listan la base entera: como mucho `MAX_EXACT_STATES` =
+2^20 estados.
+
+### Catálogo de sectores (`irrep_catalog.py`)
+
+```bash
+.venv/bin/python irrep_catalog.py --size 6 6              # red y modelo de config1_CM.json
+.venv/bin/python irrep_catalog.py --size 4 4 --energies   # + energía de cada (q, z2, ρ)
+```
+
+Para un momento por estrella (representante 0 ≤ q_x ≤ q_y ≤ L/2) da la estrella, el grupo
+pequeño G_q, cada irrep (nombre con el origen del envoltorio y con el origen en un sitio,
+§4.4; dimensión; caracteres en el orden de las operaciones) y los pesos del proyector
+primitivo de cada fila, ψ_ρ,i(s) = Σ_g w_i(g) ψ(g s) con w_i(g) = d/|G_q|·D_ii(g); las filas
+de E son la par (0) y la impar (1) bajo σ_x. Cada (q, ρ) existe con z2 = 0 y 1. Si la base
+cabe en `MAX_EXACT_STATES`, comprueba antes qué operaciones conmutan con H y usa sólo esas
+(si no, lo dice y las usa todas); con `--energies` añade la dimensión y la energía más baja
+de cada (q, z2, ρ) junto a las de (q, z2). En 4x4, J2 = 0.5 (Pauli): el fundamental es Γ,
+z2 = 0, A1, −33.831693; el nivel más bajo en M es z2 = 1, B2 (A1 con origen en un sitio),
+−30.371073. Extracto de 6x6:
+
+```
+10 stars, 20 (q, z2) pairs, 58 primitive projectors (q, z2, rho, row)
+q = (3, 0)  |star| = 2  G_q = C2v [E, C2, sigma_y, sigma_x]  z2 = 0, 1
+  A1   site B1   d=1  chi = [+1, +1, +1, +1]
+       row 0: w = [+0.2500, +0.2500, +0.2500, +0.2500]
+q = (3, 3)  |star| = 1  G_q = C4v [E, C4, C2, C4^3, sigma_d, sigma_y, sigma_d', sigma_x]  z2 = 0, 1
+  A1   site B2   d=1  chi = [+1, +1, +1, +1, +1, +1, +1, +1]
+  E    site E    d=2  chi = [+2, +0, -2, +0, +0, +0, +0, +0]
+       row 0: w = [+0.2500, +0.0000, -0.2500, +0.0000, +0.0000, -0.2500, +0.0000, +0.2500]
+       row 1: w = [+0.2500, +0.0000, -0.2500, +0.0000, +0.0000, +0.2500, +0.0000, -0.2500]
+```
+
+Como pile job: `run_tool.py` con `{"script": "irrep_catalog.py", "args": [...]}` (§8).
+
 ### Comparación con la red
 
 | Cantidad | Definición |

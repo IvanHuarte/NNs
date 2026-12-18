@@ -13,7 +13,8 @@ entries of the JSON are personal and never reported.
 1. Structure: the keys VMC_simulation reads and selections that exist.
 2. Consistency: network dtype and matmul precision (float32 needs "highest"),
    samples per device and chunk_vstate, keeper modes, warm-start sources,
-   unknown keys in the callback block (warnings).
+   unknown keys in the callback block (warnings), and the symmetry sectors
+   of every stage and warm start (Hydra/sector_compatibility.py).
 3. Dry run of the setup of every size: network, parameters, callbacks,
    schedule, optimizer and driver of every period, every stage change and
    the warm start. No sampling, no training, no exact diagonalization.
@@ -46,6 +47,7 @@ from Hydra.NN.precision import (
 )
 from Hydra.sampler.sampler import SamplerFactory, resolve_sampler_setup
 from Hydra.schedule.schedule import Schedule
+from Hydra.sector_compatibility import check_sector_compatibility
 from Hydra.VMC import VMCBuilder
 
 NAMES = ("config0", "config1", "config2", "config3")
@@ -234,6 +236,29 @@ def check_warm_start(cfg, report, skip_paths):
             report.error("config2.load_model.load_from", str(exc))
 
 
+# A stage whose template, storage or wrapper options do not build: reading its
+# sector (the Sequivariant stride) fails with one of these.
+SECTOR_BUILD_ERRORS = (KeyError, TypeError, ValueError, NotImplementedError, IndexError)
+
+
+def check_sectors(cfg, report, skip_paths):
+    """The rules of Hydra/sector_compatibility.py, for every size."""
+    for size in cfg.cm["sizes"]:
+        where = f"size {size}"
+        try:
+            sectors = check_sector_compatibility(
+                cfg.nn, tuple(size), check_sources=not skip_paths
+            )
+        except SECTOR_BUILD_ERRORS as exc:  # the dry run says why
+            report.warning(where, f"sectors not checked: {type(exc).__name__}: {exc}")
+            continue
+        for stage, message in sectors.errors:
+            report.error(f"{where}, {stage}", message)
+        for stage, message in sectors.warnings:
+            report.warning(f"{where}, {stage}", message)
+        report.notes.extend(f"{where}, {note}" for note in sectors.notes)
+
+
 # ----------------------------------------------------------------------------
 # 3. Dry run
 
@@ -345,6 +370,7 @@ def validate(paths, devices=1, skip_paths=False, build=True):
     check_sampler(cfg, devices, report)
     check_callbacks(cfg, report)
     check_warm_start(cfg, report, skip_paths)
+    check_sectors(cfg, report, skip_paths)
     if build and not report.errors:
         dry_run(cfg, report, skip_paths)
     return report

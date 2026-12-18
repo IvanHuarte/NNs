@@ -40,7 +40,8 @@ pile $P -R <carpeta>          # en los clusters: usa <carpeta>/config_files/
 Revisa sólo las entradas seleccionadas (`selection`) y da todos los problemas a la vez:
 claves y selecciones que faltan, `network_dtype` float32 sin `matmul_precision: "highest"`,
 `chunk_vstate` que no divide las muestras por GPU, modos del keeper, fuentes de `load_from`
-(`--skip-paths` si son rutas de otra máquina) y claves desconocidas en `callback` (avisos).
+(`--skip-paths` si son rutas de otra máquina), claves desconocidas en `callback` (avisos) y
+los sectores de simetría de cada stage y arranque en caliente (§4.5).
 Después monta en seco cada tamaño como `VMC_simulation.py`: red, parámetros, callbacks,
 schedule, optimizador y driver de cada periodo, cada cambio de stage (con el trasplante) y el
 arranque en caliente; sin muestrear, entrenar ni diagonalizar. Sale con código 1 si hay

@@ -41,6 +41,9 @@ en el código; el resto son limitaciones conocidas.
 * Con `load_model.checkpoint ≠ 0` y un JSON de resultados la carga falla: use la ruta del
   `*_checkpoint.orbax`.
 * El ED sólo detecta el sector si `Sequivariant` es la raíz de la plantilla.
+* La referencia ED de un run con `C4v` (`E_irrep`, `keeper.bests[…].E_ED`) es la de
+  (q, z2) sin la irrep puntual: vale si ρ es la irrep más baja de (q, z2); si no, el error se
+  mide contra un nivel más bajo. `irrep_catalog.py --energies` da la de (q, z2, ρ) (§7.2).
 
 **Entrenamiento**
 
