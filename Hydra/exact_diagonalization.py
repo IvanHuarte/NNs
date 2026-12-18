@@ -5,6 +5,8 @@ from dataclasses import dataclass
 import numpy as np
 import scipy as sp
 
+from CouplingModel.model.cm import SYMMETRY_TOLERANCE
+
 equivariant_arch = ["Sequivariant", "SequivariantX"]
 
 
@@ -93,11 +95,16 @@ def stage_sectors(config_nn, lattice_size=None):
     (stage_symm_wrappers). With lattice_size, a Sequivariant backbone with
     output stride s > 1 and no coset only fixes the momentum mod L/s: the
     translations become "Tx^sx", "Ty^sy" (the group the network is actually
-    symmetric under).
+    symmetric under). The C4v wrapper adds "C4v" and its irrep name; ARC4v
+    over a subgroup adds "C4v[<subgroup>]".
     """
     sectors = []
     for _, stage_config, symm_wrapper in stage_symm_wrappers(config_nn):
         sectors.append(_sector(stage_config["template"], symm_wrapper))
+        if "C4v" in sectors[-1][0]:
+            sectors[-1] = _with_c4v_subgroup(
+                sectors[-1], stage_config["template"], config_nn, symm_wrapper
+            )
         if lattice_size is not None and "Tx" in sectors[-1][0]:
             stride = _sequivariant_stride(
                 stage_config["template"],
@@ -112,6 +119,17 @@ def stage_sectors(config_nn, lattice_size=None):
                 )
                 sectors[-1] = (symms, sectors[-1][1])
     return sectors
+
+
+def _with_c4v_subgroup(sector, template, config_nn, symm_wrapper):
+    """ "C4v" -> "C4v[<subgroup>]" for an autoregressive ARC4v over a subgroup."""
+    from Hydra.NN.utils import is_autoregressive
+
+    subgroup = symm_wrapper["C4v"].get("subgroup", "C4v")
+    if subgroup == "C4v" or not is_autoregressive(template, config_nn["storage"]):
+        return sector
+    symmetries = tuple(f"C4v[{subgroup}]" if x == "C4v" else x for x in sector[0])
+    return symmetries, sector[1]
 
 
 def _sequivariant_stride(template, storage, symm_wrapper, lattice_size):
@@ -174,6 +192,11 @@ def _sector(main_arch, symm_wrapper):
         irrep.append(irr)
         symmetries.append("Z2")
 
+    # Point group: the irrep of the C4v wrapper
+    if symm_wrapper.get("C4v", {}).get("on"):
+        irrep.append(symm_wrapper["C4v"].get("irrep", "A1"))
+        symmetries.append("C4v")
+
     return tuple(symmetries), tuple(irrep)
 
 
@@ -186,9 +209,6 @@ def check_irreps(config_nn, stage=-1, lattice_size=None):
 # group, sector_dimension, commuting_operations): they list the whole basis and
 # one permutation of it per symmetry element.
 MAX_EXACT_STATES = 2**20
-# H has entries of order one; a permuted entry that differs by more than this
-# (relative to the largest one) breaks the symmetry. Permuting is exact.
-SYMMETRY_TOLERANCE = 1e-12
 
 
 def _translation_perm(all_states, hilbert, lattice_size, axis):
@@ -217,7 +237,7 @@ def _sector_factors(
     The projector onto the sector as a product of commuting factors, each a
     list of (index permutation, coefficient): P = prod_f sum_j c_j U_j.
     """
-    irrep = list(irrep)
+    labels, irrep = tuple(irrep), list(irrep)
     factors = []
     # "Ty^s"/"Tx^s": only translations by s (strided backbone without coset),
     # the projector then spans the momenta q + (L/s) a
@@ -248,13 +268,31 @@ def _sector_factors(
         identity = np.arange(len(all_states))
         flip = _flip_perm(all_states, hilbert)
         factors.append([(identity, 0.5), (flip, 0.5 * (-1.0) ** q)])
-    if point_projector is not None:
+    point_names = [x for x in symmetries if x.startswith("C4v")]
+    if point_names:
+        from Hydra.little_groups import momentum_problem, wrapper_projector
+
+        if point_projector is not None:
+            raise ValueError(f"{symmetries} has a point group and a point_projector")
+        subgroup = point_names[0][4:-1] or "C4v"  # "C4v[Cs]" -> "Cs"
+        point_projector = wrapper_projector(lattice_size, irrep.pop(0), subgroup)
+        if momentum:  # the wrapper keeps the sector only inside the little group
+            problem = momentum_problem(
+                lattice_size,
+                tuple(q % L for q, L in zip(momentum, lattice_size, strict=True)),
+                [op.name for op in point_projector.operations],
+                stride=(T_stride.get("Ty", 1), T_stride.get("Tx", 1)),
+            )
+            if problem is not None:
+                raise ValueError(f"{symmetries} = {labels}: {problem}")
+    if point_projector is not None and point_projector.momentum is not None:
         if set(T_stride.values()) != {1} or tuple(momentum) != point_projector.momentum:
             raise ValueError(
                 f"the point-group projector of momentum {point_projector.momentum} "
                 f"needs the exact momentum sector, got {symmetries} = "
                 f"{tuple(momentum)}"
             )
+    if point_projector is not None:
         # P = sum_g conj(w(g)) U_g for amplitude weights (P psi)(s) = sum_g w(g) psi(g s)
         factors.append(
             [
@@ -293,7 +331,10 @@ def irrep_exact_diag(
     Same convention as the former dense version (Irreps.SymmGroup):
         P = 1/|G| sum_n chi(q, n) U^n,   U|s> = |T s>,
         chi_T(q, n) = exp(+2 pi i q n / L),   chi_Z2(q, n) = (-1)^(q n),
-    irrep = (q_y, q_x[, q_Z2]) with the translations ordered as lattice axes (0, 1).
+    irrep = (q_y, q_x[, q_Z2][, rho]) with the translations ordered as lattice
+    axes (0, 1); with "C4v" (or "C4v[<subgroup>]") in symmetries, rho is the
+    wrapper's irrep and P includes its projection, (1/|G|) sum_g chi(g) U_g over
+    the wrapper's operations (Hydra.little_groups.wrapper_projector).
 
     point_projector: a primitive projector of the point group at the same
     exact momentum (Hydra.little_groups.LittleGroup.projector); the sector is

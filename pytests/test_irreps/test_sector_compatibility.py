@@ -21,6 +21,7 @@ jax.config.update("jax_enable_x64", True)
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../"))
 sys.path.append(ROOT)
 import VMC_simulation
+from CouplingModel import ModelFactory
 from Hydra.sector_compatibility import (
     IncompatibleSectorsError,
     check_sector_compatibility,
@@ -145,6 +146,69 @@ def test_real_needs_q_equal_to_minus_q(q, token, n_errors):
     errors = check_sector_compatibility(cfg, SIZE).errors
     assert len(errors) == n_errors
     assert all("Real" in message for _, message in errors)
+
+
+# ----------------------------------------------------------------------------
+# (e) symmetries of H, as the coupling model declares them
+
+
+def models(lattice=None, **params):
+    """Coupling models of a 4x4 J1-J2 sweep (two points of J2)."""
+    config1 = read("config1_CM.json") | {
+        "sizes": [list(SIZE)],
+        "kwargs_lattice": lattice or {"bc": "periodic", "order": "default_2"},
+    }
+    config1["CM"] = {
+        "selection": "J1J2Square",
+        "J1J2Square": {"J1": 1.0, "J2_list": [0.0, 0.5], **params},
+    }
+    return ModelFactory(SIZE, config1).coupling_models()
+
+
+def test_symmetric_model_accepts_every_projection():
+    cfg = config_nn(stage((2, 2)), c4v="B2", z2=1)
+    report = check_sector_compatibility(cfg, SIZE, models=models())
+    assert (report.errors, report.warnings) == ([], [])
+
+
+def test_open_boundaries_refuse_a_momentum():
+    cfg = config_nn(stage((0, 0)), z2=0)
+    report = check_sector_compatibility(
+        cfg, SIZE, models=models({"bc": "open", "order": "default_2"})
+    )
+    assert len(report.errors) == 1 and "T(1, 0), T(0, 1)" in report.errors[0][1]
+    no_momentum = config_nn(
+        {"template": {"Sequential": {"ViT2D": {}, "OutputHead": {}}}}, z2=0
+    )
+    assert (
+        check_sector_compatibility(
+            no_momentum, SIZE, models=models({"bc": "open", "order": "default_2"})
+        ).errors
+        == []
+    )
+
+
+def test_a_longitudinal_field_refuses_z2_at_any_point_of_the_sweep():
+    cfg = config_nn(stage((0, 0)), z2=0)
+    report = check_sector_compatibility(
+        cfg, SIZE, models=models(fields=[0.0, 0.0, 0.2])
+    )
+    assert len(report.errors) == 1 and report.errors[0][1].split(" needs ")[
+        1
+    ].startswith("Z2")
+
+
+def test_a_snake_order_refuses_c4v():
+    cfg = config_nn(stage((0, 0)), c4v="A1")
+    lattice = {"bc": "periodic", "order": "snake_2"}
+    report = check_sector_compatibility(cfg, SIZE, models=models(lattice))
+    assert len(report.errors) == 1 and "C4, C4^3" in report.errors[0][1]
+
+
+def test_a_model_without_declaration_is_assumed_symmetric_with_a_warning():
+    cfg = config_nn(stage((2, 0)), z2=0)
+    report = check_sector_compatibility(cfg, SIZE, models=[object()])
+    assert report.errors == [] and report.warnings[0][0] == "model"
 
 
 # ----------------------------------------------------------------------------

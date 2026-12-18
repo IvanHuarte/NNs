@@ -11,6 +11,20 @@ SPIN_OPS = {
 }
 
 
+# Sign of each Pauli operator under the spin flip prod_i sigma^x_i.
+FLIP_SIGN = {"X": 1, "Y": -1, "Z": -1}
+# Relative tolerance of every symmetry test of H (here and in
+# Hydra/exact_diagonalization.commuting_operations): two strengths of the same
+# term computed in different orders (e.g. periodic distances of a long-range
+# model) agree to round-off, far below this times the largest strength of H.
+SYMMETRY_TOLERANCE = 1e-10
+
+
+def _largest_strength(*terms) -> float:
+    """Scale of SYMMETRY_TOLERANCE: the largest strength of H (1 if H = 0)."""
+    return max(float(np.abs(t).max(initial=0.0)) for t in terms) or 1.0
+
+
 class CouplingModel:
     """
     This module contains some base classes for models.
@@ -100,6 +114,78 @@ class CouplingModel:
                     )
 
         return H
+
+    def is_symmetric_under(self, site_permutation) -> bool:
+        """
+        Whether H (build_hamiltonian) commutes with a permutation of the sites:
+        the declaration of the spatial symmetries of the model, read exactly
+        from the terms that define it, at any size.
+
+        The permutation is a gather on the site indices of the Hilbert space,
+        (g s)[k] = s[site_permutation[k]]: the content of site i moves to
+        destination[i]. H is invariant when every field and every two-site term
+        lands on a term of the same strength.
+        """
+        destination = np.argsort(np.asarray(site_permutation))
+        onsite, pairs = self._onsite_matrix(), self._pair_terms()
+        tolerance = SYMMETRY_TOLERANCE * _largest_strength(onsite, *pairs.values())
+
+        def same(moved, original):
+            return bool(np.allclose(moved, original, rtol=0.0, atol=tolerance))
+
+        if not same(onsite[:, destination], onsite):
+            return False
+        return all(
+            same(terms[np.ix_(destination, destination)], terms)
+            for terms in pairs.values()
+        )
+
+    def is_spin_flip_symmetric(self) -> bool:
+        """
+        Whether H commutes with the spin flip prod_i sigma^x_i (s -> -s in the
+        sigma^z basis): every nonzero term has an even number of Y and Z
+        (sigma^y, sigma^z change sign, sigma^x does not). No longitudinal or Y
+        field, no XY, XZ, YX or ZX couplings.
+        """
+        onsite, pairs = self._onsite_matrix(), self._pair_terms()
+        tolerance = SYMMETRY_TOLERANCE * _largest_strength(onsite, *pairs.values())
+
+        def vanishes(strengths):  # e.g. Gamma = a cos(90 degrees) ~ 6e-17
+            return bool(np.all(np.abs(strengths) <= tolerance))
+
+        odd_fields = [
+            strengths
+            for op, strengths in zip(self.operators[0], onsite, strict=True)
+            if FLIP_SIGN[op] < 0
+        ]
+        odd_pairs = [
+            terms for (a, b), terms in pairs.items() if FLIP_SIGN[a] * FLIP_SIGN[b] < 0
+        ]
+        return all(vanishes(strengths) for strengths in odd_fields + odd_pairs)
+
+    def _onsite_matrix(self):
+        """Field strengths (n_field_ops, Q)."""
+        n_ops = len(self.operators[0])
+        return np.asarray(self.onsite_terms, dtype=float).reshape(n_ops, self.lattice.Q)
+
+    def _pair_terms(self):
+        """
+        {(A, B): K} with K[a, b] the strength of A_a B_b (a != b) in H, one key
+        per pair of Pauli operators (A <= B): build_hamiltonian reads only the
+        entries i < j of each coupling matrix, and A_a B_b = B_b A_a.
+        """
+        terms = {}
+        for op, couplings in zip(self.operators[1], self.coupling_terms, strict=True):
+            upper = np.triu(np.asarray(couplings, dtype=float), k=1)
+            a, b = op
+            if a == b:
+                key, matrix = (a, b), upper + upper.T
+            elif a < b:
+                key, matrix = (a, b), upper
+            else:
+                key, matrix = (b, a), upper.T
+            terms[key] = terms.get(key, 0.0) + matrix
+        return terms
 
     def exact_energy_lanczos(
         self, hilbert=None, k=1, eigenstates=False, which="SA", S_operators=False

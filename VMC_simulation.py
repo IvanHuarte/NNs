@@ -597,7 +597,9 @@ def main():
 
     # symmetry sectors of every stage and warm start, before any sampler or GPU work
     for size in cfg.cm["sizes"]:
-        require_compatible_sectors(cfg.nn, size)
+        require_compatible_sectors(
+            cfg.nn, size, models=ModelFactory(size, cfg.cm).coupling_models()
+        )
 
     for size in cfg.cm["sizes"]:
         paths = make_run_paths(

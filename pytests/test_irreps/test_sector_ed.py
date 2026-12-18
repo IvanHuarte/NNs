@@ -20,8 +20,13 @@ jax.config.update("jax_enable_x64", True)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../"))
 sys.path.append(ROOT)
+sys.path.append(os.path.dirname(__file__))
 import irrep_catalog as catalog_script
-from Hydra.exact_diagonalization import commuting_operations, irrep_exact_diag
+from Hydra.exact_diagonalization import (
+    calc_exact_diag,
+    commuting_operations,
+    irrep_exact_diag,
+)
 from Hydra.little_groups import (
     irrep_catalog,
     little_group,
@@ -50,7 +55,7 @@ ENERGY_TOLERANCE = 1e-8
 
 @pytest.fixture(scope="module")
 def j1j2():
-    hilbert, hamiltonian, _ = catalog_script.build_hamiltonian(CONFIG1, SIZE, 0)
+    hilbert, hamiltonian, *_ = catalog_script.build_hamiltonian(CONFIG1, SIZE, 0)
     catalog = irrep_catalog(SIZE)
     plain, projected = catalog_script.sector_energies(hilbert, hamiltonian, catalog)
     return hilbert, hamiltonian, catalog, plain, projected
@@ -170,3 +175,19 @@ def test_sector_states_transform_as_the_wrapper_says(j1j2, q, z2, name):
         np.testing.assert_allclose(
             amplitudes_at(hilbert, x, np.argsort(destination)), chi_site * x, atol=1e-8
         )
+
+
+@pytest.mark.parametrize("name", ["A1", "B1", "B2"])
+def test_ed_reference_of_a_c4v_run_is_its_point_sector(j1j2, name):
+    """A run with the C4v wrapper at Gamma, z2 even: E_irrep of (q, z2, rho)."""
+    from test_sector_compatibility import config_nn, stage
+
+    hilbert, hamiltonian, _, _, projected = j1j2
+    cfg = config_nn(stage((0, 0)), c4v=name, z2=0)
+    ed = calc_exact_diag(hilbert, hamiltonian, cfg, SIZE)
+    assert (ed.symmetries, ed.irrep) == (("Tx", "Ty", "Z2", "C4v"), (0, 0, 0, name))
+    assert ed.E_irrep == pytest.approx(
+        projected[((0, 0), 0, name)][1], abs=ENERGY_TOLERANCE
+    )
+    if name == "A1":
+        assert ed.E_irrep == pytest.approx(E_GROUND, abs=1e-6)

@@ -51,6 +51,7 @@ operadores), **JAX** (GPU, diferenciación automática) y **Flax** (redes neuron
 | **Estrella de q** | Los momentos g·q del grupo puntual; todos tienen el mismo espectro |
 | **Irrep puntual** | Irrep ρ de G_q (A1, A2, B1, B2, E en Γ y M; A′, A″ con un solo espejo); con ella el sector es (q, z2, ρ) |
 | **Proyector primitivo** | Proyector sobre una fila de una irrep: ψ(s) → Σ_g w(g) ψ(g s) sobre G_q |
+| **Simetrías declaradas** | Operaciones con las que conmuta el H de un modelo, leídas de sus términos (`CouplingModel.is_symmetric_under`); el protocolo sólo proyecta sobre ellas |
 | **V-score** | V = N·Var(E)/E²: medida intensiva de la calidad del estado |
 | **minSR / NTK** | SR resuelto en el espacio de muestras (cuando hay más parámetros que muestras) |
 | **Unidades de Pauli** | Hamiltoniano escrito con σ; para Heisenberg, E(Pauli) = 4·E(S) |

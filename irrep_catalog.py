@@ -11,12 +11,12 @@ flip is a symmetry. Conventions and names: Hydra/little_groups.py.
     ./irrep_catalog.py --size 6 6
     ./irrep_catalog.py --size 4 4 --energies    # + lowest energy of every (q, z2, rho)
 
-The Hamiltonian is the first point of the config1 sweep. With at most
-MAX_EXACT_STATES basis states the script checks exactly which operations
-commute with H (translations, point operations, spin flip) and builds the
-catalog with those; above it, it says so and uses all of them. --energies
-(same limit) adds, for every (q, z2), the dimension and lowest energy of each
-(q, z2, rho) next to those of (q, z2) without point group.
+The Hamiltonian is the first point of the config1 sweep. The catalog uses the
+symmetries its coupling model declares (translations, point operations, spin
+flip; CouplingModel.is_symmetric_under), at any size. --energies (at most
+MAX_EXACT_STATES basis states) adds, for every (q, z2), the dimension and
+lowest energy of each (q, z2, rho) next to those of (q, z2) without point
+group.
 """
 
 import os
@@ -33,7 +33,6 @@ import numpy as np
 from CouplingModel import ModelFactory
 from Hydra.exact_diagonalization import (
     MAX_EXACT_STATES,
-    commuting_operations,
     fits_exact_tools,
     irrep_exact_diag,
     sector_dimension,
@@ -49,28 +48,29 @@ REPO = os.path.dirname(os.path.abspath(__file__))
 
 
 def build_hamiltonian(config1, size, sz_total):
-    """Hilbert space, H of the first point of the config1 sweep, model setup."""
+    """Hilbert space, H and coupling model of the first point of the config1
+    sweep, model setup."""
     hilbert = nk.hilbert.Spin(s=1 / 2, N=int(np.prod(size)), total_sz=sz_total)
     factory = ModelFactory(size, config1)
     next(iter(factory.get_params()))
-    hamiltonian = factory.get_model().cm.build_hamiltonian(
-        hilbert, S_operators=config1["S_operators"]
-    )
-    return hilbert, hamiltonian, factory.get_setup()
+    model = factory.get_model().cm
+    hamiltonian = model.build_hamiltonian(hilbert, S_operators=config1["S_operators"])
+    return hilbert, hamiltonian, factory.get_setup(), model
 
 
-def check_symmetries(hilbert, hamiltonian, size, flip_allowed):
-    """{operation: commutes with H} on the whole basis, or None above the limit."""
-    if not fits_exact_tools(hilbert):
-        return None
+def declared_symmetries(model, size, flip_allowed):
+    """{operation: commutes with H}, as the coupling model declares it."""
     permutations = {
         "Ty": translation_permutation(size, (1, 0)),
         "Tx": translation_permutation(size, (0, 1)),
         **{op.name: op.permutation for op in wrapper_point_operations(size)},
     }
-    return commuting_operations(
-        hilbert, hamiltonian, permutations, spin_flip=flip_allowed
-    )
+    declared = {
+        name: model.is_symmetric_under(permutation)
+        for name, permutation in permutations.items()
+    }
+    declared["Z2"] = flip_allowed and model.is_spin_flip_symmetric()
+    return declared
 
 
 def sector_energies(hilbert, hamiltonian, catalog):
@@ -221,35 +221,24 @@ def main(argv=None):
     with open(args.config1) as f:
         config1 = json.load(f)
     size = tuple(args.size or config1["sizes"][0])
-    hilbert, hamiltonian, setup = build_hamiltonian(config1, size, args.sz_total)
+    hilbert, hamiltonian, setup, model = build_hamiltonian(config1, size, args.sz_total)
     units = "S" if config1["S_operators"] else "Pauli"
     print(
         f"Lattice {size[0]}x{size[1]}, {setup['name']} {setup['params']}, "
         f"{units} units, sz_total = {args.sz_total:g}"
     )
 
-    flip_allowed = args.sz_total == 0
-    commuting = check_symmetries(hilbert, hamiltonian, size, flip_allowed)
-    operations = wrapper_point_operations(size)
-    if commuting is None:
-        print(
-            f"Symmetries of H not checked: more than MAX_EXACT_STATES = "
-            f"{MAX_EXACT_STATES} basis states; all operations assumed"
-        )
-        spin_flip = flip_allowed
-    else:
-        print(
-            "Exact check on the basis, [H, U_g] = 0: "
-            + " ".join(
-                f"{name} {'yes' if ok else 'NO'}" for name, ok in commuting.items()
-            )
-        )
-        operations = tuple(op for op in operations if commuting[op.name])
-        spin_flip = commuting.get("Z2", False)
-        if not (commuting["Tx"] and commuting["Ty"]):
-            print(
-                "WARNING: H is not translation invariant: momenta are not sectors of H"
-            )
+    commuting = declared_symmetries(model, size, flip_allowed=args.sz_total == 0)
+    print(
+        "Symmetries of H declared by the model: "
+        + " ".join(f"{name} {'yes' if ok else 'NO'}" for name, ok in commuting.items())
+    )
+    operations = tuple(
+        op for op in wrapper_point_operations(size) if commuting[op.name]
+    )
+    spin_flip = commuting["Z2"]
+    if not (commuting["Tx"] and commuting["Ty"]):
+        print("WARNING: H is not translation invariant: momenta are not sectors of H")
     catalog = irrep_catalog(size, operations=operations, spin_flip=spin_flip)
 
     energies = None

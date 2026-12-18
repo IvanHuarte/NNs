@@ -26,6 +26,21 @@ antiferromagnético. `ModelFactory(size, config1)` genera los puntos del barrido
 `snake_1`, `snake_2`. Con `bc: periodic` y L = 2 cada enlace aparece dos veces (2J),
 comportamiento estándar de las condiciones periódicas.
 
+### Simetrías declaradas
+
+Cada modelo declara con qué simetrías conmuta su H, leído de forma exacta de sus propios
+términos y a cualquier tamaño (`CouplingModel`): `is_symmetric_under(permutación)` (una
+permutación de sitios, como las traslaciones de la malla o las operaciones de C4v) es cierto
+si cada campo y cada término de dos sitios cae sobre otro de la misma intensidad, e
+`is_spin_flip_symmetric()` si ningún término tiene un número impar de Y y Z. Así la
+declaración depende de los parámetros: traslaciones sólo con `bc: periodic` y el orden de la
+malla (`default_2`, o `default_1` en red cuadrada); C4v sólo con red cuadrada y acoplos
+isótropos (Shastry–Sutherland, Oxalate o `snake_*` no lo tienen); Z2 sin campo Y ni Z
+ni acoplos XY, XZ (Γ de Oxalate). `ModelFactory.coupling_models()` da los modelos de todos
+los puntos del barrido; el protocolo de compatibilidad (§4.5, regla e) y `irrep_catalog.py`
+usan esta declaración. Un test la compara, para cada modelo y en 4x4 o menos, con la
+comprobación exacta sobre la base (`commuting_operations`).
+
 ### Modelos registrados
 
 | Modelo | Red | Hamiltoniano (Pauli) | Parámetros |
@@ -65,9 +80,13 @@ uno:
 
 * traslaciones: `Traslation.irrep` si ese envoltorio está activo; si no, el `irrep` de un
   `Sequivariant`/`SequivariantX` que sea la **raíz** de la plantilla;
-* Z2: se añade 0 (par, `trivial_Z2: true`) o 1 (impar).
+* Z2: se añade 0 (par, `trivial_Z2: true`) o 1 (impar);
+* C4v: se añade `"C4v"` y el nombre de su irrep (`"C4v[<subgrupo>]"` para un `ARC4v` sobre un
+  subgrupo).
 
-Ejemplo: `(("Tx","Ty","Z2"), (1,1,0))`.
+Ejemplo: `(("Tx","Ty","Z2"), (1,1,0))`; con C4v, `(("Tx","Ty","Z2","C4v"), (0,0,0,"A1"))`.
+El ED de un run con C4v (`E_irrep`, `keeper.bests[…].E_ED`) es, por tanto, el del sector
+(q, z2, ρ); sin C4v no cambia nada.
 
 ### ED por sectores sin matrices densas (`irrep_exact_diag`)
 
@@ -77,8 +96,10 @@ P = Π_g (1/|g|) Σ_n χ(q,n) U^n con χ_T = exp(+2πiqn/L) y χ_Z2 = (−1)^{qn
 A = H P + c(1−P) (c = cota de Gershgorin). La memoria es la de unos pocos vectores más H
 dispersa. Un sector vacío produce un error.
 
-Con `point_projector` (un proyector primitivo del catálogo, `LittleGroup.projector(nombre,
-fila)`) el sector es (q, z2, ρ, fila): se añade el factor Σ_g conj(w(g))·U_g sobre G_q.
+Con `"C4v"` en las simetrías se añade la proyección del propio envoltorio,
+(1/|G|) Σ_g χ_ρ(g) U_g sobre sus operaciones (`wrapper_projector`). Con `point_projector`
+(un proyector primitivo del catálogo, `LittleGroup.projector(nombre, fila)`) el sector es
+(q, z2, ρ, fila): se añade el factor Σ_g conj(w(g))·U_g sobre G_q.
 `sector_dimension` da la dimensión de un sector (tr P, contando los estados de la base que fija
 cada elemento del grupo) y `commuting_operations` comprueba de forma exacta qué operaciones
 conmutan con H. Estas tres funciones listan la base entera: como mucho `MAX_EXACT_STATES` =
@@ -95,9 +116,9 @@ Para un momento por estrella (representante 0 ≤ q_x ≤ q_y ≤ L/2) da la est
 pequeño G_q, cada irrep (nombre con el origen del envoltorio y con el origen en un sitio,
 §4.4; dimensión; caracteres en el orden de las operaciones) y los pesos del proyector
 primitivo de cada fila, ψ_ρ,i(s) = Σ_g w_i(g) ψ(g s) con w_i(g) = d/|G_q|·D_ii(g); las filas
-de E son la par (0) y la impar (1) bajo σ_x. Cada (q, ρ) existe con z2 = 0 y 1. Si la base
-cabe en `MAX_EXACT_STATES`, comprueba antes qué operaciones conmutan con H y usa sólo esas
-(si no, lo dice y las usa todas); con `--energies` añade la dimensión y la energía más baja
+de E son la par (0) y la impar (1) bajo σ_x. Cada (q, ρ) existe con z2 = 0 y 1 si el modelo
+declara el giro de espines. Usa sólo las operaciones que el modelo declara (§7.1), a
+cualquier tamaño; con `--energies` añade la dimensión y la energía más baja
 de cada (q, z2, ρ) junto a las de (q, z2). En 4x4, J2 = 0.5 (Pauli): el fundamental es Γ,
 z2 = 0, A1, −33.831693; el nivel más bajo en M es z2 = 1, B2 (A1 con origen en un sitio),
 −30.371073. Extracto de 6x6:

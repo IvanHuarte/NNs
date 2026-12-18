@@ -31,6 +31,13 @@ wrapper). Two rules:
 (d) Real. psi + psi* holds momenta q and -q: with a momentum projection it
     needs q = -q (modulo L/s for a stride s), i.e. 2 q = 0, e.g. (0, 0),
     (L/2, 0) or (L/2, L/2).
+(e) Symmetries of H. Every symmetry a stage projects onto (translations by its
+    stride, the spin flip, the operations of the point-group wrapper) must
+    commute with H, as the coupling model declares it at every point of the
+    sweep (CouplingModel.is_symmetric_under, is_spin_flip_symmetric): no
+    momentum with open boundaries, no C4v with anisotropic couplings, no Z2
+    with a longitudinal field. A model without a declaration is assumed to
+    have them all, with a warning.
 
 Momenta are compared as fractions of the lattice, q / L (modulo 1/s for a
 stride s), so a source of another size is compared by its physical momentum.
@@ -48,8 +55,9 @@ from fractions import Fraction
 from Hydra.exact_diagonalization import stage_sectors, stage_symm_wrappers
 from Hydra.little_groups import (
     POINT_OPERATION_NAMES,
-    little_group_operations,
+    momentum_problem,
     point_group_name,
+    translation_permutation,
     wrapper_point_operations,
 )
 
@@ -150,17 +158,14 @@ class SectorReport:
 def stage_point_sectors(config_nn, lattice_size) -> list[StageSector]:
     """The sector of every stage of the selected evolution, point group included.
 
-    Translations and Z2 come from exact_diagonalization.stage_sectors (the
-    same reading as the ED reference); the point group from the stage's C4v
-    wrapper ("subgroup" only for autoregressive networks, as Hydra builds
-    ARC4v for them).
+    Momentum, Z2 and the point group come from exact_diagonalization.stage_sectors,
+    the same reading as the ED reference ("C4v" or "C4v[<subgroup>]" of ARC4v).
     """
     from Hydra.NN.ARNN.Symm.ARSymm import C4V_SUBGROUPS
-    from Hydra.NN.utils import is_autoregressive
 
     lattice_size = tuple(int(n) for n in lattice_size)
     sectors = []
-    for (stage, stage_config, symm_wrapper), (symmetries, irrep) in zip(
+    for (stage, _, symm_wrapper), (symmetries, irrep) in zip(
         stage_symm_wrappers(config_nn),
         stage_sectors(config_nn, lattice_size),
         strict=True,
@@ -181,13 +186,10 @@ def stage_point_sectors(config_nn, lattice_size) -> list[StageSector]:
             z2 = None  # only the modulus is symmetrized: no parity eigenstate
 
         point_irrep, point_operations = None, ()
-        c4v = symm_wrapper.get("C4v", {})
-        if c4v.get("on"):
-            point_irrep = c4v.get("irrep", "A1")  # default of C4v and ARC4v
-            autoregressive = is_autoregressive(
-                stage_config["template"], config_nn["storage"]
-            )
-            subgroup = c4v.get("subgroup", "C4v") if autoregressive else "C4v"
+        point = [name for name in names if name.startswith("C4v")]
+        if point:
+            point_irrep = labels.pop(0)
+            subgroup = point[0][4:-1] or "C4v"  # "C4v[Cs]" -> "Cs"
             if subgroup not in C4V_SUBGROUPS:
                 raise IncompatibleSectorsError(
                     f"{stage}: ARC4v subgroup {subgroup!r}, expected one of "
@@ -220,19 +222,24 @@ def stage_point_sectors(config_nn, lattice_size) -> list[StageSector]:
 
 
 def check_sector_compatibility(
-    config_nn, lattice_size, *, check_sources=True
+    config_nn, lattice_size, *, check_sources=True, models=None
 ) -> SectorReport:
-    """Rules (a) and (b) on every stage; every finding at once.
+    """The rules of the module docstring on every stage; every finding at once.
 
     Args:
         config_nn: config2 + config3 (Configs.nn).
         lattice_size: (L_y, L_x) of the run.
         check_sources: Read the sector of the load_model sources (False for
             configurations of another machine: their paths are not here).
+        models: The coupling models of every point of the sweep
+            (ModelFactory.coupling_models) for rule (e); None skips it.
     """
     report = SectorReport()
     sectors = stage_point_sectors(config_nn, lattice_size)
+    declared = models is not None and _declares_symmetries(models, report)
     for sector in sectors:
+        if declared:
+            _check_model_symmetries(sector, models, report)
         _check_point_group(sector, report)
         _check_contrast_cap(sector, report)
         _check_real(sector, report)
@@ -250,13 +257,13 @@ def check_sector_compatibility(
     return report
 
 
-def require_compatible_sectors(config_nn, lattice_size) -> SectorReport:
+def require_compatible_sectors(config_nn, lattice_size, models=None) -> SectorReport:
     """check_sector_compatibility for a run: prints warnings and notes, raises on errors.
 
     Raises:
         IncompatibleSectorsError: Listing every error.
     """
-    report = check_sector_compatibility(config_nn, lattice_size)
+    report = check_sector_compatibility(config_nn, lattice_size, models=models)
     for line in report.notes:
         print(f"Sectors: {line}")
     for where, message in report.warnings:
@@ -293,30 +300,60 @@ def _check_point_group(sector: StageSector, report: SectorReport):
         return
     if sector.momentum is None:
         return  # no momentum to keep: a projection of the whole space
-    operations = wrapper_point_operations(sector.lattice_size)
-    kept = little_group_operations(
+    problem = momentum_problem(
         sector.lattice_size,
         sector.momentum,
-        operations=operations,
+        sector.point_operations,
         stride=sector.stride,
     )
-    kept_names = [op.name for op in kept]
-    missing = [name for name in sector.point_operations if name not in kept_names]
-    if missing:
-        modulo = (
-            "" if sector.stride == (1, 1) else f" (modulo the stride {sector.stride})"
+    if problem is not None:
+        report.errors.append(
+            (where, f"the C4v wrapper ({sector.point_irrep}) {problem}")
         )
+
+
+def _declares_symmetries(models, report) -> bool:
+    """Whether every model declares the symmetries of its H; warns if not."""
+    methods = ("is_symmetric_under", "is_spin_flip_symmetric")
+    if all(hasattr(model, method) for model in models for method in methods):
+        return True
+    report.warnings.append(
+        (
+            "model",
+            "the coupling model declares no symmetries of H: every projection "
+            "is assumed to be one of its symmetries",
+        )
+    )
+    return False
+
+
+def _check_model_symmetries(sector: StageSector, models, report: SectorReport):
+    """Rule (e): the symmetries the stage projects onto commute with H."""
+    needed = {}
+    if sector.momentum is not None:
+        for shift in ((sector.stride[0], 0), (0, sector.stride[1])):
+            needed[f"T{shift}"] = translation_permutation(sector.lattice_size, shift)
+    if sector.point_operations and len(set(sector.lattice_size)) == 1:
+        for op in wrapper_point_operations(sector.lattice_size):
+            if op.name in sector.point_operations:
+                needed[op.name] = op.permutation
+    broken = [
+        name
+        for name, permutation in needed.items()
+        if not all(model.is_symmetric_under(permutation) for model in models)
+    ]
+    if sector.z2 is not None and not all(
+        model.is_spin_flip_symmetric() for model in models
+    ):
+        broken.append("Z2")
+    if broken:
         report.errors.append(
             (
-                where,
-                f"the C4v wrapper ({sector.point_irrep}) at momentum "
-                f"{sector.momentum}{modulo} of the {L_y}x{L_x} lattice: "
-                f"{', '.join(missing)} do not keep q (its little group is "
-                f"{point_group_name(kept_names)} {{{', '.join(kept_names)}}}), so the "
-                "projection mixes the momenta of its star. Use a momentum "
-                "whose little group holds every operation of the wrapper, e.g. "
-                f"(0, 0) or ({L_y // 2}, {L_x // 2}), or no point-group wrapper "
-                "(irrep_catalog.py lists the little group of every momentum)",
+                sector.stage,
+                f"{sector.label()} needs {', '.join(broken)}, which do not commute "
+                "with H as the coupling model declares it (open boundaries, a site "
+                "order other than the grid's, anisotropic couplings or a field); "
+                "project only onto symmetries of H",
             )
         )
 

@@ -74,10 +74,12 @@ __all__ = [
     "irrep_catalog",
     "little_group",
     "little_group_operations",
+    "momentum_problem",
     "point_group_name",
     "star_representatives",
     "translation_permutation",
     "wrapper_point_operations",
+    "wrapper_projector",
 ]
 
 # Order of Symm/C4v.c4v_images: r^k s^m, index k + 4 m.
@@ -171,14 +173,46 @@ class Irrep:
 class PointProjector:
     """Primitive projector onto one row of an irrep of the little group of q.
 
-    (P psi)(s) = sum_g weights[g] psi(g s) over ``operations``.
+    (P psi)(s) = sum_g weights[g] psi(g s) over ``operations``. momentum None:
+    the projection of the wrapper itself (wrapper_projector).
     """
 
-    momentum: tuple[int, int]
+    momentum: tuple[int, int] | None
     irrep: str
     row: int
     operations: tuple[PointOperation, ...]
     weights: np.ndarray = field(repr=False)
+
+
+def wrapper_projector(lattice_size, irrep, subgroup="C4v") -> PointProjector:
+    """
+    The projection the C4v wrapper applies, psi(s) -> sum_g chi(g) psi(g s),
+    normalized: weights chi(g) / |G| over its operations (ARC4v: those of
+    ``subgroup``, Hydra/NN/ARNN/Symm/ARSymm.C4V_SUBGROUPS). Valid at any
+    momentum whose little group holds them (sector_compatibility, rule (a));
+    momentum None.
+    """
+    from Hydra.NN.ARNN.Symm.ARSymm import C4V_SUBGROUPS
+    from Hydra.NN.NN.Symm.C4v import C4V_IRREPS
+
+    if irrep not in C4V_IRREPS or subgroup not in C4V_SUBGROUPS:
+        raise LittleGroupError(
+            f"C4v wrapper irrep {irrep!r} over {subgroup!r}: expected one of "
+            f"{sorted(C4V_IRREPS)} over one of {sorted(C4V_SUBGROUPS)}"
+        )
+    a, b = C4V_IRREPS[irrep]
+    elements = C4V_SUBGROUPS[subgroup]
+    operations = wrapper_point_operations(lattice_size)
+    return PointProjector(
+        momentum=None,
+        irrep=irrep,
+        row=0,
+        operations=tuple(operations[i] for i in elements),
+        weights=np.array(
+            [a ** (i % 4) * b ** (i // 4) / len(elements) for i in elements],
+            dtype=float,
+        ),
+    )
 
 
 @dataclass(frozen=True)
@@ -396,6 +430,31 @@ def _keeps_character(op, shift, momentum, stride, lattice_size) -> bool:
     in_group = all(t % s == 0 for t, s in zip(image, stride, strict=True))
     difference = tuple(a - b for a, b in zip(image, shift, strict=True))
     return in_group and _phase_is_trivial(momentum, difference, lattice_size)
+
+
+def momentum_problem(lattice_size, momentum, names, *, stride=(1, 1)) -> str | None:
+    """
+    Why the point operations ``names`` do not all keep ``momentum`` (the label
+    on the full lattice, modulo L/s for a stride s), or None: a projection
+    over them would mix the momenta of the star of q.
+    """
+    kept = [
+        op.name for op in little_group_operations(lattice_size, momentum, stride=stride)
+    ]
+    missing = [name for name in names if name not in kept]
+    if not missing:
+        return None
+    L_y, L_x = lattice_size
+    modulo = "" if tuple(stride) == (1, 1) else f" (modulo the stride {tuple(stride)})"
+    return (
+        f"at momentum {tuple(momentum)}{modulo} of the {L_y}x{L_x} lattice, "
+        f"{', '.join(missing)} do not keep q (its little group is "
+        f"{point_group_name(kept)} {{{', '.join(kept)}}}), so the projection "
+        "mixes the momenta of its star. Use a momentum whose little group holds "
+        f"every operation of the wrapper, e.g. (0, 0) or ({L_y // 2}, {L_x // 2}), "
+        "or no point-group wrapper (irrep_catalog.py lists the little group of "
+        "every momentum)"
+    )
 
 
 def point_group_name(names) -> str:

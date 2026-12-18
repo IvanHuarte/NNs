@@ -109,6 +109,10 @@ class ModelFactory:
             self.params = params
             yield params
 
+    def coupling_models(self):
+        """The CouplingModel (the terms of H) of every point of the sweep, in order."""
+        return [self.get_model().cm for _ in self.get_params()]
+
     def get_setup(self):
         setup = {
             "size": self.size,

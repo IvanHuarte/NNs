@@ -237,8 +237,16 @@ def check_warm_start(cfg, report, skip_paths):
 
 
 # A stage whose template, storage or wrapper options do not build: reading its
-# sector (the Sequivariant stride) fails with one of these.
-SECTOR_BUILD_ERRORS = (KeyError, TypeError, ValueError, NotImplementedError, IndexError)
+# sector (the Sequivariant stride) or the coupling model of its sweep fails
+# with one of these (models check their parameters with assert).
+SECTOR_BUILD_ERRORS = (
+    KeyError,
+    TypeError,
+    ValueError,
+    NotImplementedError,
+    IndexError,
+    AssertionError,
+)
 
 
 def check_sectors(cfg, report, skip_paths):
@@ -246,8 +254,9 @@ def check_sectors(cfg, report, skip_paths):
     for size in cfg.cm["sizes"]:
         where = f"size {size}"
         try:
+            models = ModelFactory(size, cfg.cm).coupling_models()
             sectors = check_sector_compatibility(
-                cfg.nn, tuple(size), check_sources=not skip_paths
+                cfg.nn, tuple(size), check_sources=not skip_paths, models=models
             )
         except SECTOR_BUILD_ERRORS as exc:  # the dry run says why
             report.warning(where, f"sectors not checked: {type(exc).__name__}: {exc}")

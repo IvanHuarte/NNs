@@ -84,7 +84,9 @@ def save_results(
             np.savetxt(path_ED_global, x_ED_global)
         setup["_artifacts"]["x_ED_global"] = path_ED_global
         if x_ED_irrep is not None:
-            irrep = setup["results"]["irrep_info"]["irrep"]
+            # Point-group irreps are names ("A1"): no quotes in the file name;
+            # momentum and Z2 labels keep the former format, e.g. (0, 0, 1).
+            irrep = str(setup["results"]["irrep_info"]["irrep"]).replace("'", "")
             path_ED_irrep = write_folder + ED_label + f"irrep_{irrep}.txt"
             if not os.path.isfile(write_folder + ED_label):
                 np.savetxt(path_ED_irrep, x_ED_irrep)

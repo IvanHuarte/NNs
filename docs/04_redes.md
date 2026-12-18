@@ -334,6 +334,11 @@ los errores a la vez (`IncompatibleSectorsError`):
 
 * **(d) Real.** ψ + ψ* contiene q y −q: con un momento proyectado exige q ≡ −q (módulo L/s
   con stride), es decir 2q ≡ 0: (0, 0), (L/2, 0), (L/2, L/2).
+* **(e) Simetrías de H.** Cada simetría sobre la que proyecta un stage (traslaciones por su
+  stride, giro de espines, operaciones del envoltorio C4v) debe conmutar con H según declara
+  el modelo en todos los puntos del barrido (§7.1): ni momento con `bc: open`, ni C4v con
+  acoplos anisótropos u orden `snake_*`, ni Z2 con campo longitudinal. Si el modelo no
+  declara nada, se suponen todas con un aviso.
 
 Un fallo al leer el origen de `load_from` (JSON roto, ficheros que faltan…) sólo da un aviso.
 Un Z2 con `symm_modulus` no fija una paridad: para estas reglas el stage no tiene z2.
