@@ -63,7 +63,7 @@ from .NN.SingleModules import (
 )
 
 # Importation of symmetrization modules
-from .NN.Symm import Z2, C4v, Real, Traslation
+from .NN.Symm import Z2, C4v, ContrastCap, Real, Traslation
 from .toolbox import CarreteSign, MarshallSign
 
 ############## NAMESPACES ################
@@ -130,6 +130,7 @@ __all_single__ = [
 ]
 
 __all_symm__ = [
+    "ContrastCap",
     "Real",
     "C4v",
     "Z2",
@@ -208,6 +209,7 @@ REGISTRY_SINGLE = {
     "Mean": Mean,
 }
 REGISTRY_SYMM = {
+    "ContrastCap": ContrastCap,
     "Real": Real,
     "C4v": C4v,
     "Z2": Z2,
@@ -284,6 +286,7 @@ flux_submodule_dict = {
     "ARSplit": ["Modulus", "Phase"],
 }
 symm_submodule_dict = {
+    "ContrastCap": "ContrastCapWrap",
     "Real": "RealWrap",
     "C4v": "C4vWrap",
     "Z2": "Z2Wrap",
@@ -293,6 +296,9 @@ symm_submodule_dict = {
     "ARZ2": "Z2Wrap",
     "ARC4v": "C4vWrap",
 }
+# Symmetry wrappers that act on the whole symmetrized amplitude: they must be
+# the first "on" entry of symm_wrapper (the outermost wrapper).
+OUTERMOST_SYMM = ("ContrastCap",)
 
 undefined_submodule_number = [
     "Sequential",

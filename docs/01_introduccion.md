@@ -44,6 +44,7 @@ operadores), **JAX** (GPU, diferenciación automática) y **Flax** (redes neuron
 | **Stage / eon** | Tramo de la simulación con una arquitectura y un sector fijos |
 | **Periodo** | Tramo del schedule con un learning rate y unos módulos entrenados; cada uno crea un driver nuevo |
 | **Código** | Identificador de un submódulo en el árbol de parámetros (`"0"`, `"01"`, `"A"` = todo) |
+| **Contraste** | c(x) = log\|ψ(x)/ψ(Néel)\|: log-amplitud relativa al estado de Néel, la que acota `ContrastCap` |
 | **Coset** | Suma sobre los desplazamientos dentro del stride que convierte una red equivariante con stride en un autoestado exacto de momento |
 | **Irrep** | Sector de simetría `(n_y, n_x[, z2])`: momento k = 2πn/L y paridad Z2 (0 par, 1 impar) |
 | **V-score** | V = N·Var(E)/E²: medida intensiva de la calidad del estado |

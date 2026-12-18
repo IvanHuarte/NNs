@@ -48,6 +48,7 @@ para variantes, p. ej. `CvT3OH221` = CvT3 + OutputHead en el sector k = (2,2), Z
 {
   "print_arch": false,
   "symm_wrapper": {
+    "ContrastCap": {"on": false, "scale_per_site": 0.45, "bound": "symmetric"},
     "Traslation": {"on": false, "irrep": [0, 1], "use_anchor": false, "save_memory": false},
     "Z2": {"on": true, "trivial_Z2": true, "symm_modulus": false}
   },
@@ -176,6 +177,46 @@ CvT2/CvT3, `token_size` en ViT2D, producto de `strides` y `pooling_strides` en C
 Sin parámetros. Opciones: `trivial_Z2` (`true`: ψ(x)+ψ(−x), sector par; `false`:
 ψ(x)−ψ(−x), sector impar) y `symm_modulus` (sólo simetriza el módulo; no da un
 autoestado exacto). Supone espines ±1. El ED de sector Z2 exige `sz_total = 0`.
+
+### Envoltorio ContrastCap
+
+Acota el **contraste** de la amplitud ya simetrizada con el estado de Néel,
+c(x) = log|ψ(x)| − log|ψ(Néel)|:
+
+* `bound: "symmetric"` (por defecto): log|ψ| → s·tanh(c/s), dentro de (−s, s);
+* `bound: "upper"`: log|ψ| → cap(c) (= c si c ≤ 0, s·tanh(c/s) si no), sólo por arriba;
+
+con s = `scale_per_site`·N (0.45 por defecto) y la fase sin tocar. El ancla
+log ψ(Néel) se calcula en la misma pasada, con su gradiente (una configuración más
+por llamada, en una llamada aparte).
+
+* **Por qué.** Los autovalores pequeños del SR pueden seguir afilando una |ψ| ya picuda
+  sin bajar la energía, hasta que el sampler se queda en pocas configuraciones. Una cota
+  sobre log|ψ| (BOH, COH) actúa sobre un nivel arbitrario que deriva durante el
+  entrenamiento; el contraste con una configuración fija, no. Néel es la configuración
+  más probable del estado fundamental J1-J2 con J2 ≲ 0.6, así que la tanh es lineal
+  donde están las muestras y sólo comprime las colas.
+* **Por qué 0.45 y no 0.4.** En 6x6, J2 = 0.5, los estados convergidos (OH y SpinMPS)
+  llegan a c = −15.5 en las configuraciones conectadas a las muestras, que s = 0.4·36 =
+  14.4 no puede representar; los dos runs que colapsaron (SpinMPS, semilla 1234)
+  llegaron a −20.4 y a +29. Con 0.45 (s = 16.2) cabe lo sano y no lo colapsado.
+* **Sectores.** `"symmetric"` eleva toda amplitud a |ψ| ≥ e^−s·|ψ(Néel)|: sólo vale si
+  ninguna configuración está prohibida por simetría, es decir k = (0,0) con Z2 par (y
+  C4v A1 encima). `"upper"` deja los ceros en cero y es exacto en cualquier sector con
+  ψ(Néel) ≠ 0, p. ej. k = (π,π) con Z2 impar. Donde ψ(Néel) = 0 por simetría (el resto
+  de sectores) no vale ninguno.
+* **Posición.** Debe ser el envoltorio más externo: la primera entrada de
+  `symm_wrapper` con `"on": true` (si no, Hydra da un error). Necesita los dos lados
+  pares.
+* **Validación.** Al construir la red, el envoltorio lee la irrep de Sequivariant y las
+  opciones de Z2 y C4v y da un ValueError si ψ(Néel) = 0 por simetría
+  (e^{i(k_y+k_x)} ≠ 1; con Z2, e^{ik_y} o e^{ik_x} ≠ paridad; C4v distinto de A1) o si
+  `"symmetric"` se usa fuera de k = (0,0) con Z2 par.
+* **Coste.** Una configuración más por llamada. El ancla lleva una regla JVP propia
+  (`jax.custom_jvp`: valor y gradiente g una vez, tangente ⟨g, dθ⟩), así que el
+  jacobiano por muestra del SR no la repite por muestra: valor ×0.99 y jacobiano
+  ×0.96 en CPU (SpinMPS 6x6, float32). Una regla VJP rompería el `jax.jvp` de la
+  región de confianza del driver.
 
 ### Envoltorio Traslation
 

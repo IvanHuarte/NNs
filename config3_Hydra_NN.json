@@ -4,6 +4,11 @@
 
     "symm_wrapper":{
 
+        "ContrastCap": {
+            "on": false,
+            "scale_per_site": 0.45,
+            "bound": "symmetric"
+        },
         "Traslation": {
             "on": false,
             "irrep": [0, 1],

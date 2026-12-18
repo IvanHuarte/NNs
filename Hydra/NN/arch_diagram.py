@@ -34,6 +34,7 @@ Diagram of an arbitrary Hydra/NeuralNetwork architecture.
 from dataclasses import dataclass
 
 from Hydra.NN import (
+    ContrastCap,
     __all_flux__,
     __all_symm__,
     __all_wrappers__,
@@ -236,6 +237,11 @@ def _attrs(setup):
 
 
 def _symm_op(module, attrs):
+    if module == "ContrastCap":
+        bound = attrs.get("bound", ContrastCap.bound)
+        scale = attrs.get("scale_per_site", ContrastCap.scale_per_site)
+        side = "s·tanh(c/s)" if bound == "symmetric" else "cap(c)"
+        return f"log|ψ| → {side}, c = log|ψ/ψ(Néel)|, s = {scale}·N"
     if module == "Z2":
         if attrs.get("symm_modulus", False):
             return "log|ψ| = mean(log|ψ(x)|, log|ψ(−x)|)"

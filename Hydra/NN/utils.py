@@ -11,6 +11,7 @@ import orbax.checkpoint as ocp
 
 from Hydra.NN import (
     EXTERNAL_ARGS,
+    OUTERMOST_SYMM,
     __all_AR__,
     __all_single__,
     __all_wrappers__,
@@ -327,6 +328,18 @@ def recursive_build_symm_wrapper(template, storage, symm_wrapper, count=0, ar=Fa
     return config
 
 
+def check_outermost_symm(symm_wrappers):
+    """Raise if a wrapper of OUTERMOST_SYMM is on but not the first "on" entry."""
+    on = [name for name, opts in symm_wrappers.items() if opts.get("on")]
+    for name in OUTERMOST_SYMM:
+        if name in on and on[0] != name:
+            raise ValueError(
+                f"symm_wrapper {name!r} acts on the whole symmetrized amplitude, "
+                f'so it must be the first entry with "on": true; the order is {on}. '
+                f"Move {name!r} to the top of config3 symm_wrapper."
+            )
+
+
 def unwrap_stage_setup(stage_setup):
     """
     Strip the main wrapper (NNWrapper/ARNNWrapper) and the symmetry
@@ -372,6 +385,7 @@ def main_wrapper(template, storage=None):
 
 def setup_from_template(template, storage, symm_wrappers):
 
+    check_outermost_symm(symm_wrappers)
     config = {}
 
     config["module"] = main_wrapper(template, storage)
