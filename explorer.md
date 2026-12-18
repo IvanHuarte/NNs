@@ -43,3 +43,9 @@ Simulater lanza todas las simulaciones locales con slurm y el comando `pile`, ig
 
 - Optimo se encargará de estudiar la escalabilidad de las arquitecturas.
 - Se sigue investigando con la TTN binaria (SpinBTTNHead) si escala bien; la TTN por filas (SpinTTNHead) escala mal con el ancho de la red.
+
+## Añadido (Iván, 18 dic 2026)
+
+> Invoca a los 4 agentes para implementar, testear y finetunear la cabeza con la CNN, vit y cvt en 6x6 del J1j2
+
+Cabezas del profesor: BoundedOutputHead (BOH, s·tanh(a/s) + iφ) y CappedOutputHead (COH, cap(Re L) + i Im L), con s = 0.4·N. Worktree `~/Escritorio/Ivan/worktrees/NNs_0_capped-heads` (rama `w0/capped-heads`). Papers completa docs y config3; Optimo, tests y velocidad; Simulater, plan de la tanda 6x6 (ViT2D, CvT3 y CNN × OH, BOH y COH), sin lanzar hasta la integración en dev y el sí de Iván; Reformer, `explorer/reformer_heads.md`.
