@@ -63,7 +63,7 @@ from .NN.SingleModules import (
 )
 
 # Importation of symmetrization modules
-from .NN.Symm import Z2, C4v, ContrastCap, Real, Traslation
+from .NN.Symm import Z2, C4v, ContrastCap, Marshall, Real, Traslation
 from .toolbox import CarreteSign, MarshallSign
 
 ############## NAMESPACES ################
@@ -131,6 +131,7 @@ __all_single__ = [
 
 __all_symm__ = [
     "ContrastCap",
+    "Marshall",
     "Real",
     "C4v",
     "Z2",
@@ -210,6 +211,7 @@ REGISTRY_SINGLE = {
 }
 REGISTRY_SYMM = {
     "ContrastCap": ContrastCap,
+    "Marshall": Marshall,
     "Real": Real,
     "C4v": C4v,
     "Z2": Z2,
@@ -287,6 +289,7 @@ flux_submodule_dict = {
 }
 symm_submodule_dict = {
     "ContrastCap": "ContrastCapWrap",
+    "Marshall": "MarshallWrap",
     "Real": "RealWrap",
     "C4v": "C4vWrap",
     "Z2": "Z2Wrap",
