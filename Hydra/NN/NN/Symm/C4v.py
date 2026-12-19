@@ -33,10 +33,21 @@ class C4v(nn.Module):
     (0, 0), where every rotation centre is equivalent: use it on top of a
     translation-symmetric k=(0,0) network (Sequivariant irrep (0, 0) with
     the coset of its stride). Costs 8 forward passes (one batch).
+
+    With ``momentum`` (q_y, q_x), the momentum of the wrapped state, it
+    projects onto the irrep of the little group G_q instead (only the
+    operations that keep q, Hydra/little_groups.py; e.g. C2v at (L/2, 0),
+    irreps A1, A2, B1, B2):
+
+        psi(x) = sum_{g in G_q} w(g) psi_wrapped(g x),
+
+    with the primitive-projector weights w (LittleGroup.projector). Costs
+    |G_q| forward passes.
     """
 
     C4vWrap: nn.Module
     irrep: str = "A1"
+    momentum: tuple[int, int] | None = None
 
     def setup(self):
         self.worker = self.C4vWrap
@@ -45,9 +56,36 @@ class C4v(nn.Module):
         if x.shape[1] != x.shape[2]:
             raise ValueError(f"C4v needs a square lattice, got {x.shape[1:3]}")
         B = x.shape[0]
-        log_psi = jnp.atleast_1d(
-            self.worker(c4v_images(x).reshape(8 * B, *x.shape[1:]))
-        )
-        log_psi = log_psi.reshape(8, B, *log_psi.shape[1:])
-        chi = c4v_characters(self.irrep).reshape((8,) + (1,) * (log_psi.ndim - 1))
-        return logsumexp_cplx(log_psi, b=chi, axis=0)
+        images = c4v_images(x)
+        if self.momentum is None:
+            weights = c4v_characters(self.irrep)
+        else:
+            indices, weights = little_group_weights(
+                x.shape[1], self.momentum, self.irrep
+            )
+            images = images[indices]
+        n = images.shape[0]
+        log_psi = jnp.atleast_1d(self.worker(images.reshape(n * B, *x.shape[1:])))
+        log_psi = log_psi.reshape(n, B, *log_psi.shape[1:])
+        weights = weights.reshape((n,) + (1,) * (log_psi.ndim - 1))
+        return logsumexp_cplx(log_psi, b=weights, axis=0)
+
+
+def little_group_weights(L, momentum, irrep):
+    """
+    Indices into c4v_images of the operations of the little group of
+    ``momentum`` on an L x L lattice and the weights of its projector onto
+    ``irrep`` (real when the characters are).
+    """
+    import numpy as np
+
+    from Hydra.little_groups import POINT_OPERATION_NAMES, little_group
+
+    projector = little_group((L, L), tuple(momentum)).projector(irrep)
+    indices = np.array(
+        [POINT_OPERATION_NAMES.index(op.name) for op in projector.operations]
+    )
+    weights = projector.weights
+    if np.allclose(weights.imag, 0):
+        weights = weights.real
+    return indices, jnp.asarray(weights)

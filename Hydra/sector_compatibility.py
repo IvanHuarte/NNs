@@ -55,6 +55,8 @@ from fractions import Fraction
 from Hydra.exact_diagonalization import stage_sectors, stage_symm_wrappers
 from Hydra.little_groups import (
     POINT_OPERATION_NAMES,
+    LittleGroupError,
+    little_group,
     momentum_problem,
     point_group_name,
     translation_permutation,
@@ -96,6 +98,8 @@ class StageSector:
         point_irrep: Irrep of the point-group wrapper, None without it.
         point_operations: Names of the wrapper's operations (all of C4v, or
             the subgroup of an autoregressive ARC4v); () without it.
+        point_momentum: The C4v wrapper's "momentum" (it projects onto an irrep
+            of the little group of that momentum), None for the full C4v.
         contrast_cap_bound: "symmetric" or "upper" with ContrastCap, else None.
         real: Whether the Real wrapper (psi + psi*) is on.
     """
@@ -109,6 +113,7 @@ class StageSector:
     point_operations: tuple[str, ...]
     contrast_cap_bound: str | None = None
     real: bool = False
+    point_momentum: tuple[int, int] | None = None
 
     @property
     def translation_key(self):
@@ -185,7 +190,7 @@ def stage_point_sectors(config_nn, lattice_size) -> list[StageSector]:
         if symm_wrapper.get("Z2", {}).get("symm_modulus"):
             z2 = None  # only the modulus is symmetrized: no parity eigenstate
 
-        point_irrep, point_operations = None, ()
+        point_irrep, point_operations, point_momentum = None, (), None
         point = [name for name in names if name.startswith("C4v")]
         if point:
             point_irrep = labels.pop(0)
@@ -198,6 +203,13 @@ def stage_point_sectors(config_nn, lattice_size) -> list[StageSector]:
             point_operations = tuple(
                 POINT_OPERATION_NAMES[i] for i in C4V_SUBGROUPS[subgroup]
             )
+            if symm_wrapper.get("C4v", {}).get("momentum") is not None:
+                point_momentum = tuple(
+                    int(q) % L
+                    for q, L in zip(
+                        symm_wrapper["C4v"]["momentum"], lattice_size, strict=True
+                    )
+                )
         contrast_cap = symm_wrapper.get("ContrastCap", {})
         sectors.append(
             StageSector(
@@ -208,6 +220,7 @@ def stage_point_sectors(config_nn, lattice_size) -> list[StageSector]:
                 z2=z2,
                 point_irrep=point_irrep,
                 point_operations=point_operations,
+                point_momentum=point_momentum,
                 contrast_cap_bound=contrast_cap.get("bound", "symmetric")
                 if contrast_cap.get("on")
                 else None,
@@ -281,6 +294,9 @@ def _check_point_group(sector: StageSector, report: SectorReport):
     """Rule (a): the point-group wrapper keeps the momentum of its stage."""
     if sector.point_irrep is None:
         return
+    if sector.point_momentum is not None:
+        _check_little_group(sector, report)
+        return
     from Hydra.NN.NN.Symm.C4v import C4V_IRREPS
 
     where = sector.stage
@@ -310,6 +326,34 @@ def _check_point_group(sector: StageSector, report: SectorReport):
         report.errors.append(
             (where, f"the C4v wrapper ({sector.point_irrep}) {problem}")
         )
+
+
+def _check_little_group(sector: StageSector, report: SectorReport):
+    """Rule (a) for a C4v wrapper with "momentum": it projects onto an irrep of
+    the little group of that momentum, which must be the stage's (exact)."""
+    where = sector.stage
+    if sector.momentum is None or sector.stride != (1, 1):
+        report.errors.append(
+            (
+                where,
+                f"the C4v wrapper with momentum {sector.point_momentum} needs an "
+                "exact momentum projection (Sequivariant with its coset)",
+            )
+        )
+        return
+    if sector.point_momentum != sector.momentum:
+        report.errors.append(
+            (
+                where,
+                f"the C4v wrapper momentum {sector.point_momentum} is not the "
+                f"stage momentum {sector.momentum}",
+            )
+        )
+        return
+    try:
+        little_group(sector.lattice_size, sector.momentum).irrep(sector.point_irrep)
+    except LittleGroupError as error:
+        report.errors.append((where, f"the C4v wrapper: {error}"))
 
 
 def _declares_symmetries(models, report) -> bool:
