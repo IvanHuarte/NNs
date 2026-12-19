@@ -35,7 +35,10 @@ SCRIPT = textwrap.dedent(
     STEP = 7
 
     def make_vstate(seed):
-        sampler = nk.sampler.MetropolisLocal(HI, n_chains_per_rank=4)
+        # MultipleRules, as Hydra's SamplerFactory builds it: its rule_state is a
+        # tuple of None, which the checkpoint restores as a list
+        rule = nk.sampler.rules.MultipleRules([nk.sampler.rules.LocalRule()], [1.0])
+        sampler = nk.sampler.MetropolisSampler(HI, rule, n_chains_per_rank=4)
         return nk.vqs.MCState(
             sampler, nk.models.RBM(alpha=1), n_samples=32, seed=seed, sampler_seed=seed
         )

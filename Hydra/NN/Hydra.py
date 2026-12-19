@@ -442,14 +442,15 @@ class Hydra(NeuralNetwork):
             sampler_data = load_from_file(
                 paths[0], checkpoint=checkpoint, tag="sampler_state"
             )
-            vstate.sampler_state = place_like(
-                MetropolisSamplerState(
-                    σ=sampler_data["σ"],
-                    rng=sampler_data["rng"],
-                    rule_state=sampler_data["rule_state"],
-                    log_prob=sampler_data["log_prob"],
-                ),
-                vstate.sampler_state,
+            current = vstate.sampler_state
+            # the arrays go where this run keeps them; rule_state is the current
+            # one (stateless rules: a tuple of None that the checkpoint restores
+            # as a list, a different pytree)
+            vstate.sampler_state = MetropolisSamplerState(
+                σ=place_like(sampler_data["σ"], current.σ),
+                rng=place_like(sampler_data["rng"], current.rng),
+                rule_state=current.rule_state,
+                log_prob=place_like(sampler_data["log_prob"], current.log_prob),
             )
         elif self.load_model["parameters"]:
             self._seed_chains(vstate, paths[0], checkpoint)
