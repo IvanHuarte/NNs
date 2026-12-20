@@ -77,3 +77,19 @@ def test_x_point_transforms_with_its_character(irrep):
 def test_unknown_irrep_is_refused():
     with pytest.raises(ValueError, match="no irrep"):
         evaluate((L // 2, 0), "E", configurations(2))
+
+
+def test_float32_network_stays_complex64():
+    """The projector weights do not promote a float32 network to complex128."""
+
+    class Single(nn.Module):
+        @nn.compact
+        def __call__(self, x):
+            v = x.reshape(x.shape[0], -1).astype(jnp.float32)
+            a = self.param("a", nn.initializers.normal(1.0), (v.shape[1],), jnp.float32)
+            return (v @ a).astype(jnp.complex64)
+
+    x = configurations(4).astype(jnp.float32)
+    model = C4v(C4vWrap=Single(), irrep="B1", momentum=(L // 2, 0))
+    out = model.apply(model.init(jax.random.PRNGKey(0), x), x)
+    assert out.dtype == jnp.complex64

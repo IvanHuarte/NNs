@@ -67,7 +67,11 @@ class C4v(nn.Module):
         n = images.shape[0]
         log_psi = jnp.atleast_1d(self.worker(images.reshape(n * B, *x.shape[1:])))
         log_psi = log_psi.reshape(n, B, *log_psi.shape[1:])
-        weights = weights.reshape((n,) + (1,) * (log_psi.ndim - 1))
+        # in the network's precision: float64 weights would promote log psi (and
+        # the SR Jacobian) of a float32 network to complex128
+        weights = weights.astype(
+            log_psi.real.dtype if jnp.isrealobj(weights) else log_psi.dtype
+        ).reshape((n,) + (1,) * (log_psi.ndim - 1))
         return logsumexp_cplx(log_psi, b=weights, axis=0)
 
 
