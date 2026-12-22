@@ -167,6 +167,7 @@ HEAD_ABBR = {
     "DeepOutputHead": "DOH",
     "ComplexHead": "CH",
     "BoundedOutputHead": "BOH",
+    "CapCoshHead": "CCH",
     "CappedOutputHead": "COH",
     "SzaboOutput": "SzO",
 }

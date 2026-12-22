@@ -212,6 +212,12 @@
             "d_model": 60,
             "scale_per_site": 0.4
         },
+        "CapCoshHead":{
+            "d_model": 60,
+            "scale_per_site": 0.4,
+            "kernel_std": 0.05,
+            "bias_std": 0.1
+        },
         "DeepOutputHead":{
             "d_model": [30, 30],
             "activations_real": [0, 0],

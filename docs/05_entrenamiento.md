@@ -165,7 +165,7 @@ puede usarse como origen de `load_from` (se carga desde `_best.orbax`).
 
 * `"float64"` (defecto): todo en doble precisión.
 * `"float32"`: **precisión mixta**. ViT2D, CvT3, la toolbox y las cabezas OutputHead,
-  DeepOutputHead, BoundedOutputHead y CappedOutputHead calculan en float32; los
+  DeepOutputHead, BoundedOutputHead, CappedOutputHead y CapCoshHead calculan en float32; los
   parámetros, el Jacobiano, la resolución del SR, el optimizador, la proyección de momento
   y las energías siguen en float64. La inicialización es idéntica
   a la de float64 (mismos números para la misma semilla). Las etiquetas de los ficheros

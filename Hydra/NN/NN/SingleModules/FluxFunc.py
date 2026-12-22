@@ -18,6 +18,9 @@ SCALE_PER_SITE = 0.4
 # With xavier, a(z) ~ 0.37 d_model at init (~22 for d_model 60) and the tanh starts
 # saturated on small lattices (a/s ~ 1.5 on 6x6); 0.1 gives a/s ~ 0.2 there.
 MODULUS_INIT_SCALE = 0.1
+# CapCoshHead: standard deviations of the normal init of its kernels and biases.
+CAPCOSH_KERNEL_STD = 0.05
+CAPCOSH_BIAS_STD = 0.1
 
 
 def sumation(axis):
@@ -295,6 +298,48 @@ class CappedOutputHead(nn.Module):
         return (cap_log_modulus(uncapped.real, s) + 1j * uncapped.imag).astype(CDTYPE)
 
 
+class CapCoshHead(nn.Module):
+    """Per-token log cosh head with a capped log-modulus and a free phase.
+
+    log psi = s tanh(a / s) + i phi, with
+    a = sum_t sum_j log cosh(u_j . x_t + c_j) and
+    phi = sum_t sum_j log cosh(w_j . x_t + d_j),
+    every parameter real, x_t the backbone tokens as they come (no pooling, no
+    LayerNorm) and s = scale_per_site * N (N sites). The same u, c, w, d act on
+    every token and the cap acts on the sum over tokens: a and phi are extensive,
+    a sum of per-token terms, and the parameters are those of any lattice size.
+    The modulus is capped to [0, s) and the phase is not, so the head can build
+    any sign structure while |psi|^2 cannot sharpen onto a few configurations.
+    Kernels start normal(kernel_std) and biases normal(bias_std), so that a and
+    phi start close to constant.
+
+    Input (B, ..., C); output (B, 1) complex.
+    """
+
+    d_model: int  # number of log cosh terms j per token in a and in phi
+    lattice_size: tuple[int, int]
+    scale_per_site: float = SCALE_PER_SITE
+    kernel_std: float = CAPCOSH_KERNEL_STD
+    bias_std: float = CAPCOSH_BIAS_STD
+
+    @nn.compact
+    def __call__(self, x):
+        tokens = x.reshape(x.shape[0], -1, x.shape[-1])
+        a = _token_sum_log_cosh(self._dense("modulus")(tokens))
+        phi = _token_sum_log_cosh(self._dense("phase")(tokens))
+        s = modulus_scale(self.lattice_size, self.scale_per_site)
+        return (s * jnp.tanh(a / s) + 1j * phi).astype(CDTYPE)
+
+    def _dense(self, name):
+        return nn.Dense(
+            self.d_model,
+            param_dtype=DTYPE,
+            kernel_init=nn.initializers.normal(self.kernel_std),
+            bias_init=nn.initializers.normal(self.bias_std),
+            name=name,
+        )
+
+
 def modulus_scale(lattice_size, scale_per_site):
     """Bound s = scale_per_site * N of the log-modulus, N = number of sites."""
     if scale_per_site <= 0:
@@ -329,6 +374,11 @@ def _real_dense(features, init_scale, name):
 
 def _sum_log_cosh(y):
     return jnp.sum(log_cosh(y), axis=-1, keepdims=True)
+
+
+def _token_sum_log_cosh(y):
+    """sum over tokens and units of log cosh: (B, T, J) -> (B, 1)."""
+    return jnp.sum(log_cosh(y), axis=(1, 2))[:, None]
 
 
 class SzaboOutput(nn.Module):
