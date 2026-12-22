@@ -15,7 +15,7 @@ import netket as nk
 import pytest
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
-from Hydra.NN.Hydra import Hydra
+from Hydra.NN.Hydra import Hydra, Stage0LoadError
 from Hydra.NN.utils import flatten_with_paths
 
 LATTICE = (4, 4)
@@ -139,6 +139,32 @@ def test_explicit_empty_load_keeps_random_init():
     p1 = evolve(hydra, p0, seed=7)
     assert leaves_equal(p1, init_params(hydra, 7))
     assert not leaves_equal(p0, p1)
+
+
+def warm_start_config(stage0):
+    config = make_config({"stage0": {"template": VIT_HEAD, **stage0}})
+    config["load_model"] = {
+        "parameters": True,
+        "sampler": False,
+        "checkpoint": 0,
+        "load_from": ["/nonexistent/run_best.orbax/best"],
+    }
+    return config
+
+
+def test_warm_start_without_stage0_load_raises():
+    """Loading parameters with no stage0 'load' would silently start from
+    random weights: it must be refused at build time."""
+    with pytest.raises(Stage0LoadError, match="stage0"):
+        build(warm_start_config({}))
+
+
+@pytest.mark.parametrize(
+    "load", [[], [["stageX0", "A", "A"]]], ids=["explicit-empty", "whole-network"]
+)
+def test_warm_start_with_stage0_load_builds(load):
+    hydra = build(warm_start_config({"load": load}))
+    assert hydra.load == load
 
 
 def test_change_attr_is_applied_and_config_untouched():

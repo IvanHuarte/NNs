@@ -164,6 +164,17 @@ def test_warm_start_sources(configs, tmp_path):
     assert validate(write(), skip_paths=True, build=False).errors == []
 
 
+def test_warm_start_needs_a_stage0_load(configs, tmp_path):
+    (_, _, config2, _), write = configs
+    config2["load_model"].update(
+        parameters=True, load_from=[str(tmp_path / "source_best.orbax/best")]
+    )
+    errors = validate(write(), skip_paths=True).errors
+    assert len(errors) == 1 and "Stage0LoadError" in errors[0]
+    config2["TestViT"]["stage0"]["load"] = [["stageX0", "A", "A"]]
+    assert validate(write(), skip_paths=True).errors == []
+
+
 def test_exit_code(configs):
     (config0, *_), write = configs
     assert validate_configs.main([f"-c={p}" for p in write()] + ["--no-build"]) == 0

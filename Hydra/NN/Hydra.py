@@ -69,6 +69,11 @@ def resolve_load_path(path):
     return matches[-1]
 
 
+class Stage0LoadError(ValueError):
+    """A warm start (load_model parameters true) whose stage0 does not say which
+    loaded weights to transplant."""
+
+
 def _module_names(setup):
     """Names of all modules appearing in a setup tree."""
     names = set()
@@ -147,7 +152,18 @@ class Hydra(NeuralNetwork):
         self.params_history = {}
         self.prev_params = None  # Previous stage params for default transplant
         if self.load_model["parameters"] or self.load_model["sampler"]:
-            self.load = self.arch_evolution["stage0"].get("load", [])
+            stage0 = self.arch_evolution["stage0"]
+            # Unlike later stages, stage0 has no previous stage to default to:
+            # without "load" a parameter warm start would transplant nothing.
+            if self.load_model["parameters"] and "load" not in stage0:
+                raise Stage0LoadError(
+                    f"config2 '{self.evolution_name}': load_model.parameters is "
+                    "true but stage0 has no 'load', so no loaded weight would be "
+                    'transplanted. Add e.g. "load": [["stageX0", "A", "A"]] '
+                    '(whole network) or the per-block codes, or "load": [] '
+                    "to start from random weights on purpose."
+                )
+            self.load = stage0.get("load", [])
         else:
             self.load_model = None
 

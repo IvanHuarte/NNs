@@ -209,7 +209,7 @@ Claves de cada stage:
 |---|---|---|---|
 | `template` | ✓ | ✓ | Arquitectura (§4.2) |
 | `save_params` | ✓ | ✓ | Conservar los parámetros finales para etapas posteriores |
-| `load` | obligatorio si `load_model` carga algo | opcional (por defecto trasplanta todo de la etapa anterior; `[]` = aleatorio) | Instrucciones de trasplante `[origen, código_viejo, código_nuevo]` |
+| `load` | obligatorio si `load_model.parameters` es true (sin él, `Stage0LoadError` al construir Hydra y en `validate_configs`; `[]` = aleatorio a propósito) | opcional (por defecto trasplanta todo de la etapa anterior; `[]` = aleatorio) | Instrucciones de trasplante `[origen, código_viejo, código_nuevo]` |
 | `change_attr` | ignorado | ✓ | Cambiar atributos de módulos |
 | `symm_wrapper` | **no usar** (Hydra lo ignora pero el ED sí lo aplica) | ✓, acumulativo | Cambiar opciones de Z2/Traslation (p. ej. pasar a Z2 impar) |
 
