@@ -8,6 +8,7 @@ Run (CPU is enough):
 import copy
 import os
 import sys
+from types import SimpleNamespace
 
 import jax
 import jax.numpy as jnp
@@ -17,6 +18,7 @@ import pytest
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
 from Hydra.NN.Hydra import Hydra, Stage0LoadError
 from Hydra.NN.utils import flatten_with_paths
+from Hydra.saveNload import save_pytree
 
 LATTICE = (4, 4)
 N = LATTICE[0] * LATTICE[1]
@@ -28,6 +30,14 @@ STORAGE = {
         "n_heads": 2,
         "n_blocks": 1,
         "n_ffn_layers": 1,
+        "final_architecture": None,
+    },
+    "CvT3": {
+        "n_CP_blocks": [1, 1],
+        "channels": [8, 8],
+        "attn_heads": [2, 2],
+        "kernel": [[3, 3], [3, 3]],
+        "strides": [[2, 2], [1, 1]],
         "final_architecture": None,
     },
     "ComplexHead": {"d_model": 8, "only_phase": True},
@@ -88,6 +98,7 @@ def leaves_equal(a, b):
 
 VIT_HEAD = {"Sequential": {"ViT2D": {}, "ComplexHead": {}}}
 VIT_OUT = {"Sequential": {"ViT2D": {}, "OutputHead": {}}}
+CVT3_OUT = {"Sequential": {"CvT3": {}, "OutputHead": {}}}
 
 
 def test_stage_reference_builds_without_double_wrapper():
@@ -165,6 +176,42 @@ def test_warm_start_without_stage0_load_raises():
 def test_warm_start_with_stage0_load_builds(load):
     hydra = build(warm_start_config({"load": load}))
     assert hydra.load == load
+
+
+def test_warm_start_into_cvt3_relative_bias_keeps_the_network(tmp_path):
+    """A CvT3 checkpoint without the relative bias (attn_bias "none") loads whole
+    into attn_bias "relative": every saved array goes to its own path and the
+    bias tables keep their zero init, so the network and its codes are the
+    saved ones."""
+    source = build(make_config({"stage0": {"template": CVT3_OUT}}))
+    saved = init_params(source, 0)
+    path = str(tmp_path / "run_vstate_parameters.orbax")  # as saveNload names it
+    save_pytree(path, saved)
+
+    config = make_config(
+        {"stage0": {"template": CVT3_OUT, "load": [["stageX0", "A", "A"]]}}
+    )
+    config["storage"]["CvT3"]["attn_bias"] = "relative"
+    config["load_model"] = {
+        "parameters": True,
+        "sampler": False,
+        "checkpoint": 0,
+        "load_from": [path],
+    }
+    hydra = build(config)
+    # parameters only: without a sampler state there are no chains to seed
+    vstate = SimpleNamespace(parameters=init_params(hydra, 1), sampler_state=None)
+    loaded = hydra.load_vstate(vstate).parameters
+
+    leaves = dict(flatten_with_paths(loaded))
+    tables = [v for p, v in leaves.items() if p[-1] == "rel_pos_bias"]
+    saved_leaves = flatten_with_paths(saved)
+    assert len(tables) == 2 and not any(jnp.any(t) for t in tables)
+    assert len(leaves) == len(saved_leaves) + len(tables)
+    assert all(jnp.array_equal(leaves[p], v) for p, v in saved_leaves)
+    assert hydra.get_code2path(loaded) == source.get_code2path(saved)
+    x = configs()
+    assert jnp.array_equal(log_psi(hydra, loaded, x), log_psi(source, saved, x))
 
 
 def test_change_attr_is_applied_and_config_untouched():

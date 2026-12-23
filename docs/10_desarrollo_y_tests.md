@@ -90,7 +90,7 @@ defecto (`pyproject.toml`); se ejecutan con `-m slow` o `-m gpu`.
 | `test_depthwise` | Convolución depthwise circular, `jacrev` bajo la malla de NetKet |
 | `test_diagram` | Diagrama de arquitectura |
 | `test_equivariance` | Equivariancia de CNNLiang, CvT, CvT3 (todas las opciones) y ViT2D; C4v (también en M y X) |
-| `test_hydra/test_multistage` | Stages, trasplante, `change_attr`, envoltorios activados en stages posteriores |
+| `test_hydra/test_multistage` | Stages, trasplante, `change_attr`, envoltorios activados en stages posteriores; arranque en caliente de un checkpoint de CvT3 `attn_bias: "none"` en una `"relative"` (misma ψ) |
 | `test_irreps` | ED por sectores frente al proyector denso; modos de Sequivariant y coset; grupos pequeños y catálogos 4x4, 6x6 y 8x8; sectores (q, z2, ρ) de J1-J2 4x4 por ED; compatibilidad de sectores y rechazo antes de lanzar |
 | `test_labels` | Etiquetas estables, `arch_label`, `experiment_name` |
 | `test_run_manifest` | Manifiesto del punto y registro de runs (`query_runs.py`) |

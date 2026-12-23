@@ -384,12 +384,23 @@ Por etapa: embedding convolucional `Conv(channels[i], kernel[i], strides[i], CIR
 | `ffn_out` | `"act_ln"` | `"act_ln"` (original: la rama residual es swish(LN(·)) ≥ −0.28) o `"linear"` (FFN estándar) |
 | `norm` | `"mixed"` | `"mixed"` (original), `"pre"` o `"post"` |
 | `attn_out_proj` | `false` | Proyección W_O tras las cabezas |
+| `attn_bias` | `"none"` | `"none"` (original, como el CvT de Wu: atención sólo por contenido) o `"relative"` (sesgo posicional relativo, abajo) |
 | `final_architecture` | `null` | — |
 
 Los valores por defecto reproducen bit a bit la red original (checkpoints compatibles).
 Las combinaciones de opciones están cubiertas por tests de equivariancia. Soporta
 `network_dtype`. Experiencia práctica: en 6x6/8x8 el kernel 3x3 en el embedding entrena
 mucho mejor que 5x5 (D4: −126.06 frente a −40.8 en 200 épocas en 8x8).
+
+**Sesgo posicional relativo** (`attn_bias: "relative"`): las puntuaciones de cada bloque
+pasan a ser QKᵀ/√d + P_h(r_i − r_j), con una tabla entrenable `rel_pos_bias` por cabeza y
+desplazamiento periódico en la malla de tokens: la RPE del CTWF (arXiv:2503.10462, ec. 1,
+que divide también P por √d; son las mismas funciones). Añade cabezas·H_t·W_t parámetros
+por bloque (H_t × W_t = malla de tokens): 350 (0.3 %) en la CvT3 de 10x10 de `gen.py`
+(malla 5x5: 50 en el bloque de 2 cabezas y 100 en cada uno de los tres de 4). Depende sólo
+de r_i − r_j, así que conserva la equivariancia, y nace a cero: con la misma semilla la red
+de partida es la de `"none"`, y un checkpoint de `"none"` se carga entero (`load` `"A"`);
+las tablas aparecen como «random init» y empiezan a cero, de modo que ψ no cambia.
 
 ### Otros backbones
 

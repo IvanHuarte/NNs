@@ -1,6 +1,7 @@
 import flax.linen as nn
 import jax.numpy as jnp
 import jax.typing as jt
+import numpy as np
 
 from ...toolbox import (
     DepthPointwiseConv,
@@ -33,6 +34,22 @@ NORMS = ("mixed", "pre", "post")
 #   "linear"           : Dense(f*C)-LN-act -> Dense(C)  (standard transformer FFN)
 FFN_OUTS = ("act_ln", "linear")
 
+# Positional term of the attention scores (CvT3 "attn_bias"):
+#   "none" (original): scores = Q K^T / sqrt(d), content only, as in the CvT of
+#                      Wu et al.: the attention step alone is equivariant under
+#                      any permutation of the tokens, so distances reach it
+#                      only through the convolutions (their receptive field).
+#   "relative"       : scores = Q K^T / sqrt(d) + P_h(r_i - r_j), a trainable
+#                      table "rel_pos_bias" per head and per periodic
+#                      displacement on the token grid: the relative positional
+#                      encoding of the CTWF (Chen, Naik, Heyl, arXiv:2503.10462,
+#                      Eq. (1); there P is divided by sqrt(d) too, so their P
+#                      is sqrt(d) times this table: the same functions). It
+#                      depends only on r_i - r_j, so translation equivariance
+#                      is kept. The table starts at zero: the block starts as
+#                      "none".
+ATTN_BIASES = ("none", "relative")
+
 
 # SAME AS CVT BUT HAS ALSO CONFIGURABLE KERNELS AND STRIDES THROUGH STAGES
 #
@@ -55,6 +72,7 @@ class ConvProjectionBlock(nn.Module):
     ffn_out: str = "act_ln"
     norm: str = "mixed"
     attn_out_proj: bool = False
+    attn_bias: str = "none"
 
     @nn.compact
     def __call__(self, x: jt.ArrayLike) -> jt.ArrayLike:
@@ -63,6 +81,10 @@ class ConvProjectionBlock(nn.Module):
         if self.ffn_out not in FFN_OUTS:
             raise ValueError(
                 f"CvT3 ffn_out={self.ffn_out!r}, expected one of {FFN_OUTS}"
+            )
+        if self.attn_bias not in ATTN_BIASES:
+            raise ValueError(
+                f"CvT3 attn_bias={self.attn_bias!r}, expected one of {ATTN_BIASES}"
             )
         act = ACTIVATIONS[self.ffn_act]
         x_res = x
@@ -114,6 +136,14 @@ class ConvProjectionBlock(nn.Module):
         QKt = jnp.matmul(Q, jnp.swapaxes(K, -2, -1)) / jnp.sqrt(
             head_dim
         )  # QKt = (B, heads, Nq, Nk)
+        if self.attn_bias == "relative":
+            table = self.param(
+                "rel_pos_bias",
+                nn.initializers.zeros_init(),
+                (self.n_heads, Hq, Wq),
+                DTYPE,
+            )
+            QKt = QKt + relative_position_bias(table)
         atten = nn.softmax(QKt, axis=-1)
         # (B, heads, Nq, head_dim) --> (B, Nq, heads, head_dim) --> (B, Hq, Wq, channels)
         attention = (
@@ -158,6 +188,26 @@ class ConvProjectionBlock(nn.Module):
         return x
 
 
+def relative_position_bias(table: jt.ArrayLike) -> jt.ArrayLike:
+    """
+    Relative positional bias of the attention scores on a periodic token grid.
+
+    table (heads, H, W) holds one value per head and per displacement
+    (dy, dx) mod (H, W). With the tokens numbered row-major, i = y_i W + x_i
+    (the order of the (B, H*W, ...) reshape of the queries and keys, which
+    share the grid: strides_qkv is not applied), the bias is
+
+        P[h, i, j] = table[h, (y_i - y_j) mod H, (x_i - x_j) mod W],
+
+    of shape (heads, H*W, H*W).
+    """
+    _, H, W = table.shape
+    y, x = np.divmod(np.arange(H * W), W)
+    dy = (y[:, None] - y[None, :]) % H
+    dx = (x[:, None] - x[None, :]) % W
+    return table[:, dy, dx]
+
+
 class StageBlock(nn.Module):
     """
     Implementation of a stage block for CvT.
@@ -174,7 +224,7 @@ class StageBlock(nn.Module):
     n_heads: int  # Number of heads for each block
     kernel: tuple = (3, 3)  # Kernel size for the convolutional operations (must be 3x3)
     strides: tuple = (1, 1)
-    block_kw: dict | None = None  # ffn_act/ffn_factor/ffn_out/norm/attn_out_proj
+    block_kw: dict | None = None  # options of ConvProjectionBlock (ffn_*, norm, attn_*)
 
     @nn.compact
     def __call__(self, x: jt.ArrayLike) -> jt.ArrayLike:
@@ -244,6 +294,7 @@ class CvT3(nn.Module):
     ffn_out: str = "act_ln"
     norm: str = "mixed"
     attn_out_proj: bool = False
+    attn_bias: str = "none"
 
     @nn.compact
     def __call__(self, x: jt.ArrayLike) -> jt.ArrayLike:
@@ -267,6 +318,7 @@ class CvT3(nn.Module):
                     ffn_out=self.ffn_out,
                     norm=self.norm,
                     attn_out_proj=self.attn_out_proj,
+                    attn_bias=self.attn_bias,
                 ),
             )(x)
 
