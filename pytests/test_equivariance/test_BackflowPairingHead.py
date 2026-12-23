@@ -35,6 +35,7 @@ from Hydra.NN.NN.SingleModules.BackflowPairingHead import (
     log_projected_amplitude,
 )
 from Hydra.NN.NN.SingleModules.CvT3 import CvT3
+from Hydra.NN.NN.SingleModules.mean_field import dsl_pairing_function
 from Hydra.NN.NN.SingleModules.ViT2D import ViT2D
 from Hydra.NN.utils import setup_from_template
 from pytests.test_equivariance._trasl_equiv_check import traslation_equivariant_irrep
@@ -158,6 +159,8 @@ def np_signs(name, r, c):
         return np.ones((r.size, r.size))
     if name == "antiperiodic":
         return (-1.0) ** ((r[None, :] < r[:, None]) * 1 + (c[None, :] < c[:, None]))
+    if name == "antiperiodic_y":
+        return (-1.0) ** (r[None, :] < r[:, None])
     return (-1.0) ** (c[:, None] * (r[None, :] - r[:, None]))
 
 
@@ -393,3 +396,60 @@ def test_nonpositive_decay_length_raises():
     x = jnp.ones((1, L, L, D_MODEL))
     with pytest.raises(ValueError, match="must be positive"):
         head.init(jax.random.key(0), x, spins(n=1))
+
+
+# ---------------------------------------------------------------------------
+# Mean-field bias: Phi = zeta (network) + beta g^DSL
+# ---------------------------------------------------------------------------
+
+
+def dsl_signs(L):
+    """pairing_signs with the boundary conditions of g^DSL on L x L."""
+    return "antiperiodic" if L % 4 == 0 else "antiperiodic_y"
+
+
+@pytest.mark.parametrize("L", [4, 6])
+def test_dsl_bias_alone_is_the_projected_dsl(L):
+    """With the network output set to zero, psi = det(beta g^DSL) up to the sign."""
+    head = BackflowPairingHead(
+        pairing_dim=PAIRING_DIM, mean_field="dsl", pairing_signs=dsl_signs(L)
+    )
+    x = jnp.asarray(np.random.default_rng(5).standard_normal((3, L, L, D_MODEL)))
+    s = spins((L, L), n=3, seed=6)
+    p = perturbed(head.init(jax.random.key(0), x, s))
+    p["params"]["up"]["Dense_1"] = jax.tree.map(
+        jnp.zeros_like, p["params"]["up"]["Dense_1"]
+    )
+
+    log_psi = head.apply(p, x, s)
+
+    beta = p["params"]["mean_field_weight"]
+    g = dsl_pairing_function((L, L), eta_d=1.0, eta_xy=0.3)
+    phi = jnp.broadcast_to(beta * jnp.asarray(g), (3, L * L, L * L))
+    reference = log_projected_amplitude(phi, s.reshape(3, -1))
+    assert same_log(log_psi, reference, tol=1e-9)
+
+
+@pytest.mark.parametrize("L", [4, 6])
+def test_dsl_biased_state_has_zero_momentum(L):
+    head = BackflowPairingHead(
+        pairing_dim=PAIRING_DIM, mean_field="dsl", pairing_signs=dsl_signs(L)
+    )
+    model = Sequential(Seq=(cvt3(), head))
+    x = spins((L, L))
+    p, compiled = checked_model(model, x)
+
+    assert traslation_equivariant_irrep(x, p, compiled, (0, 0), atol=1e-9)
+
+
+def test_dsl_bias_needs_its_boundary_conditions():
+    head = BackflowPairingHead(pairing_dim=PAIRING_DIM, mean_field="dsl")
+    x = jnp.ones((1, 6, 6, D_MODEL))
+    with pytest.raises(ValueError, match='pairing_signs="antiperiodic_y"'):
+        head.init(jax.random.key(0), x, spins((6, 6), n=1))
+
+
+def test_unknown_mean_field_raises():
+    head = BackflowPairingHead(pairing_dim=PAIRING_DIM, mean_field="rvb")
+    with pytest.raises(ValueError, match="expected None or 'dsl'"):
+        head.init(jax.random.key(0), jnp.ones((1, L, L, D_MODEL)), spins(n=1))

@@ -20,6 +20,13 @@ N/2 down spins on r'_1 < ... < r'_{N/2} (row-major site indices),
 - W (L0, L1, d): one trainable weight per displacement R mod L and channel c;
   lambda > 0 a trainable length; |R| the minimum-image distance on the torus.
 - zeta_ij = +-1, fixed signs (PAIRING_SIGNS).
+- With mean_field "dsl", Phi += beta g^DSL: the pairing function of the Z2 Dirac
+  spin liquid (mean_field.dsl_pairing_function), fixed, normalized to
+  max |g| = 1, with a trainable weight beta (starts at mean_field_weight_init),
+  as the bias of the article (Fig. 4). zeta must then have the boundary
+  conditions of g (pairing_signs "antiperiodic" for L = 0 mod 4,
+  "antiperiodic_y" for L = 2 mod 4), so that the sum stays translation
+  covariant.
 - (-1)^{sum_a r_a}: the sign of ordering the fermion operators, up before down,
   in the basis f^dag_{1 s_1} ... f^dag_{N s_N}|0>. It is part of the exact
   spin-fermion mapping, not a parameter.
@@ -52,6 +59,7 @@ import jax.typing as jt
 import numpy as np
 
 from .ConfigurationHead import ConfigurationHead
+from .mean_field import dsl_boundary, dsl_pairing_function
 
 DTYPE = jnp.float64
 
@@ -68,17 +76,30 @@ class BackflowPairingHead(ConfigurationHead):
             (None: 4 pairing_dim).
         pairing_signs: name of the signs zeta_ij, a key of PAIRING_SIGNS.
         decay_length_init: initial lambda, in lattice spacings (> 0).
+        mean_field: None, or "dsl" for the Z2 Dirac spin liquid bias beta g^DSL.
+        mean_field_weight_init: initial beta.
+        dsl_eta_d, dsl_eta_xy: d_{x^2-y^2} and d_xy pairings of g^DSL, in units
+            of the nearest-neighbour hopping (defaults: eta_xy = 0.3 minimizes
+            the energy of the projected DSL on 4x4 J1-J2 at J2 = 0.5, -33.515
+            against -33.832; on 4x4 the energy does not depend on eta_d).
 
     Raises:
         ValueError: called without configuration, a features array that is not
             a grid, a grid that does not tile the lattice, an odd number of sites,
-            an unknown pairing_signs or decay_length_init <= 0.
+            an unknown pairing_signs or mean_field, decay_length_init <= 0, or
+            mean_field "dsl" with pairing_signs other than the boundary
+            conditions of g^DSL.
+        MeanFieldError: g^DSL does not exist on this lattice (not L x L, L even).
     """
 
     pairing_dim: int
     hidden_dim: int | None = None
     pairing_signs: str = "periodic"
     decay_length_init: float = 1.0
+    mean_field: str | None = None
+    mean_field_weight_init: float = 0.5
+    dsl_eta_d: float = 1.0
+    dsl_eta_xy: float = 0.3
 
     @nn.compact
     def __call__(
@@ -124,7 +145,34 @@ class BackflowPairingHead(ConfigurationHead):
         phi = jnp.asarray(signs, DTYPE) * jnp.sum(
             y_up[:, :, None, :] * kernel[None] * y_down[:, None, :, :], axis=-1
         )
+        if self.mean_field is not None:
+            weight = self.param(
+                "mean_field_weight",
+                nn.initializers.constant(self.mean_field_weight_init),
+                (),
+                DTYPE,
+            )
+            phi = phi + weight * jnp.asarray(
+                self._mean_field_pairing(lattice_size), DTYPE
+            )
         return log_projected_amplitude(phi, spins.reshape(spins.shape[0], -1))
+
+    def _mean_field_pairing(self, lattice_size: tuple[int, int]) -> np.ndarray:
+        """g of the mean_field bias (N, N), after checking that zeta has its
+        boundary conditions."""
+        if self.mean_field != "dsl":
+            raise ValueError(f"mean_field={self.mean_field!r}, expected None or 'dsl'")
+        boundary = dsl_boundary(lattice_size)
+        required = "antiperiodic" if all(boundary) else "antiperiodic_y"
+        if self.pairing_signs != required:
+            raise ValueError(
+                f'mean_field="dsl" on the lattice {lattice_size} has the boundary '
+                f'conditions of pairing_signs="{required}", got "{self.pairing_signs}": '
+                "set it so that the bias and the network part transform alike"
+            )
+        return dsl_pairing_function(
+            lattice_size, eta_d=self.dsl_eta_d, eta_xy=self.dsl_eta_xy
+        )
 
 
 class SiteVectors(nn.Module):
@@ -210,6 +258,14 @@ def antiperiodic_signs(rows: np.ndarray, cols: np.ndarray) -> np.ndarray:
     return (-1.0) ** m
 
 
+def antiperiodic_y_signs(rows: np.ndarray, cols: np.ndarray) -> np.ndarray:
+    """
+    zeta_ij = (-1)^{[r_j < r_i]}: a pairing antiperiodic along axis 0 (y, rows)
+    and periodic along axis 1.
+    """
+    return (-1.0) ** (rows[None, :] < rows[:, None])
+
+
 def pi_flux_signs(rows: np.ndarray, cols: np.ndarray) -> np.ndarray:
     """
     zeta_ij = (-1)^{c_i (r_j - r_i)} (r row, c column): the signs of a pi flux
@@ -222,6 +278,7 @@ def pi_flux_signs(rows: np.ndarray, cols: np.ndarray) -> np.ndarray:
 PAIRING_SIGNS = {
     "periodic": periodic_signs,
     "antiperiodic": antiperiodic_signs,
+    "antiperiodic_y": antiperiodic_y_signs,
     "pi_flux": pi_flux_signs,
 }
 

@@ -512,7 +512,7 @@ Sigue `network_dtype`.
 | `CappedOutputHead` (COH) | `d_model`, `scale_per_site=0.4` | Suma sobre tokens → LN → z; L(z) = log c + Σ_j log cosh(w_j·z + b_j), con w, b complejos (Dense complejo, como ComplexHead) y log c real entrenable (su parte imaginaria sólo sería una fase global); log ψ = cap(Re L) + i·Im L, cap(x) = x si x ≤ 0 y s·tanh(x/s) si x > 0 (pendiente 1 en 0). Acota log\|ψ\| < s sólo por arriba. Por qué: en J1-J2 1D, con esta cota convergen todos los runs, que sin ella divergían a menudo (sin comprobar aún en 2D). `(B,1)` complejo. Sigue `network_dtype`. |
 | `MPSHead` | `bond_dim`, `n_mps=2`, `init_scale=1e-2` | MPS de backflow (arXiv:2603.14425): entrada la malla `(B,H,W,C)` del backbone (con stride/token (s_y,s_x), H = L0/s_y, W = L1/s_x: un sitio del MPS por token). A_r = 1 + T·LN(x_r) (D×D complejas, T común a todos los sitios); ψ = Σ_j Σ_c Tr ∏ A sobre el camino por filas desplazado c columnas: `(B,1)` complejo, invariante bajo las traslaciones de la malla (el coset añade las del token). Coste W·N·n_mps·D³ por muestra. Para arrancar de una red entrenada: `"Transversal": {"OutputHead": {}, "MPSHead": {}}` con `init_scale=1e-3` y `load` `[["stageX0","0","0"],["stageX0","1","10"]]`. Sigue `network_dtype`. |
 | `PairComplexHead` | — | Sin parámetros: empareja los C canales (C par) en z_j = x_j + i·x_{j+C/2} y da F = log Σ_j e^{z_j} por sitio, `(B,H,W)` complejo; sólo con Sequivariant `"site"` (salida de CTWF, §4.6) |
-| `BackflowPairingHead` (BPH) | `pairing_dim`, `hidden_dim=null` (4·`pairing_dim`), `pairing_signs="periodic"`, `decay_length_init=1.0` | Estado RVB proyectado con backflow (arXiv:2612.20042): ψ(s) = (−1)^{Σ_a r_a}·det Φ_{r_a r′_b}(s), filas en los sitios ↑ y columnas en los ↓, Φ_ij = ζ_ij Σ_c y↑_ic K_c(R_i − R_j) y↓_jc. Recibe la malla del backbone y la configuración: sólo como último módulo de `Sequential` o `Sequivariant`. `(B,1)` complejo, ψ real con signo. Exige `sz_total: 0`. Sigue `network_dtype`. Detalles abajo. |
+| `BackflowPairingHead` (BPH) | `pairing_dim`, `hidden_dim=null` (4·`pairing_dim`), `pairing_signs="periodic"`, `decay_length_init=1.0`, `mean_field=null`, `mean_field_weight_init=0.5`, `dsl_eta_d=1.0`, `dsl_eta_xy=0.3` | Estado RVB proyectado con backflow (arXiv:2612.20042): ψ(s) = (−1)^{Σ_a r_a}·det Φ_{r_a r′_b}(s), filas en los sitios ↑ y columnas en los ↓, Φ_ij = ζ_ij Σ_c y↑_ic K_c(R_i − R_j) y↓_jc. Recibe la malla del backbone y la configuración: sólo como último módulo de `Sequential` o `Sequivariant`. `(B,1)` complejo, ψ real con signo. Exige `sz_total: 0`. Sigue `network_dtype`. Detalles abajo. |
 | `SzaboOutput` | — | Para salidas aplanadas `(B,N,C)` |
 | `Sum`, `Mean`, `FinalFF` | — | Reductores |
 
@@ -540,9 +540,10 @@ Sz = 0 (arXiv:2612.20042):
    K_c(R) = W_c(R mod L)·exp(−|R|/λ): un peso entrenable por desplazamiento y canal, una
    longitud λ entrenable que empieza en `decay_length_init` (en espaciados de red) y |R| la
    distancia de imagen mínima. Los ζ_ij = ±1 son fijos (`pairing_signs`): `"periodic"`
-   (todos +1), `"antiperiodic"` (antiperiódico en las dos direcciones) o `"pi_flux"` (flujo π
-   por plaqueta en el gauge de Landau, ζ_ij = (−1)^{c_i(r_j − r_i)} con r fila y c columna;
-   sólo lados pares).
+   (todos +1), `"antiperiodic"` (antiperiódico en las dos direcciones), `"antiperiodic_y"`
+   (antiperiódico sólo a lo largo del eje 0, las filas) o `"pi_flux"` (flujo π por plaqueta
+   en el gauge de Landau, ζ_ij = (−1)^{c_i(r_j − r_i)} con r fila y c columna; sólo lados
+   pares).
 3. ψ(s) = (−1)^{Σ_a r_a}·det Φ_{r_a r′_b}, con filas en los N/2 sitios ↑ y columnas en los N/2
    ↓, en orden creciente (índices por filas desde 0). El signo es el de ordenar los fermiones
    (↑ antes que ↓) y hace que ψ sea exactamente el pfaffiano fermiónico Pf[Φ^{s_i s_j}_ij]
@@ -564,8 +565,28 @@ Sz = 0, ψ = 0 (log ψ = finfo.min); la regla (f) de §4.5 exige `sz_total: 0`.
 C4v y Z2 proyectan encima como con cualquier otra cabeza; el estado no es simétrico bajo C4v,
 así que las otras irreps de (0, 0) salen proyectando. Coste por configuración:
 N²·`pairing_dim` productos para Φ y una LU de (N/2)×(N/2), pequeño frente al backbone (en
-10x10, unas 10⁵ operaciones el determinante frente a unas 10⁸ un ViT de 16 bloques). No
-incluye el sesgo de campo medio β·g^DSL del artículo.
+10x10, unas 10⁵ operaciones el determinante frente a unas 10⁸ un ViT de 16 bloques).
+
+*Sesgo de campo medio* (`mean_field: "dsl"`): Φ → Φ + β·g^DSL, como en el artículo (Fig. 4),
+con β entrenable (empieza en `mean_field_weight_init`) y g^DSL fija: la función de
+emparejamiento del líquido de espín de Dirac Z2 (ansatz Z2Azz13 de Hu, Becca, Parola y
+Sorella, PRB 88, 060402 (2013)), normalizada a max|g| = 1 (`SingleModules/mean_field.py`).
+Su hamiltoniano de campo medio tiene hopping t = 1 a primeros vecinos, apareamiento
+d_{x²−y²} `dsl_eta_d` (+ en x, − en y) y d_xy `dsl_eta_xy` en los enlaces (±2, ±2), que
+deja los puntos de Dirac en (±π/2, ±π/2); g sale de los N orbitales de energía negativa de
+la matriz de Bogoliubov tras la transformación partícula-hueco de los ↓ (g = A·B⁻¹), y un
+test la compara con el estado fundamental exacto del hamiltoniano BCS en el espacio de
+Fock (2x4). Las condiciones de contorno evitan los modos cero: antiperiódicas en los dos
+ejes si L ≡ 0 (mod 4) y sólo en el eje 0 si L ≡ 2 (mod 4); `pairing_signs` debe tener las
+mismas (`"antiperiodic"` o `"antiperiodic_y"`; si no, ValueError), para que la red y el
+sesgo se transformen igual bajo traslaciones. Valores por defecto: η_xy = 0.3 minimiza la
+energía exacta del DSL proyectado en 4x4 J1-J2 (J2 = 0.5): −33.515 frente a −33.832; en 4x4
+la energía no depende de η_d (se deja 1, el valor del flujo π). En 6x6 (VMC, 9600 muestras,
+unidades de Pauli, exacta −72.549): −71.32(2) con los valores por defecto, −71.40(2) con
+η_d = 1.6, −71.0 con η_d = 2.5 y −69.9 con η_d = 4. Limitación: con L ≡ 2 (mod 4) las
+condiciones periódicas en los dos ejes dejan (π, π) llena sin apareamiento (B singular,
+sin g finita), así que se usa antiperiódica en un eje: el estado de campo medio no es
+simétrico bajo C4 (la proyección C4v lo restaura).
 
 ## 4.7 Precisión numérica de la red
 

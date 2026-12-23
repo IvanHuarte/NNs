@@ -225,7 +225,11 @@
             "pairing_dim": 60,
             "hidden_dim": null,
             "pairing_signs": "periodic",
-            "decay_length_init": 1.0
+            "decay_length_init": 1.0,
+            "mean_field": null,
+            "mean_field_weight_init": 0.5,
+            "dsl_eta_d": 1.0,
+            "dsl_eta_xy": 0.3
         },
         "DeepOutputHead":{
             "d_model": [30, 30],
