@@ -9,12 +9,7 @@ Heads with a bounded log-modulus, next to OutputHead (OH):
                              cap(x) = x (x <= 0), s tanh(x / s) (x > 0);
 
 with s = scale_per_site * N (0.4 N by default, N = Lx Ly sites) and z the
-LayerNorm of the sum over tokens, as in OH; and, without pooling,
-
-    CapCoshHead (CCH)        log psi = s tanh(a / s) + i phi,
-                             a = sum_t sum_j log cosh(u_j.x_t + c_j),
-                             phi = sum_t sum_j log cosh(w_j.x_t + d_j),
-                             x_t the tokens as they come, real parameters.
+LayerNorm of the sum over tokens, as in OH.
 
 Run (CPU is enough):
     JAX_PLATFORMS=cpu .venv/bin/python -m pytest pytests/test_equivariance/test_capped_heads.py -q
@@ -43,7 +38,6 @@ from Hydra.NN.NN.SingleModules.CNNLiang import CNNLiangBlock
 from Hydra.NN.NN.SingleModules.CvT3 import CvT3
 from Hydra.NN.NN.SingleModules.FluxFunc import (
     BoundedOutputHead,
-    CapCoshHead,
     CappedOutputHead,
     ComplexHead,
     OutputHead,
@@ -58,8 +52,6 @@ S_DEFAULT = 0.4 * L * L  # s of a head on the L x L lattice with the default sca
 D_MODEL = 8
 FEATURES = (4, 3, 3, 6)  # (B, H, W, C): token grid of ViT2D 2x2 tokens on 6x6
 HEADS = {"BOH": BoundedOutputHead, "COH": CappedOutputHead}
-# CCH has no LayerNorm on its input: large inputs saturate it (own bound test)
-ALL_HEADS = {**HEADS, "CCH": CapCoshHead}
 
 
 def features(shape=FEATURES, seed=0):
@@ -134,16 +126,6 @@ def naive_coh_uncapped(params, x):
     return p["log_c"] + np_sum_log_cosh(y)
 
 
-def naive_cch_log_psi(params, x, s):
-    p = params["params"]
-    tokens = np.asarray(x).reshape(x.shape[0], -1, x.shape[-1])
-
-    def token_sum(dense):
-        return np_sum_log_cosh(tokens @ dense["kernel"] + dense["bias"]).sum(axis=1)
-
-    return s * np.tanh(token_sum(p["modulus"]) / s) + 1j * token_sum(p["phase"])
-
-
 # lattice (s = 0.4 N: 1.6 saturates the tanh, 14.4 is the 6x6 of the runs),
 # explicit scale_per_site and token layout (grid or flattened tokens)
 REFERENCE_CASES = [
@@ -189,35 +171,6 @@ def test_coh_matches_naive_formula(lattice_size, scale_per_site, shape):
     assert same_log(out, np_cap(log_l.real, s) + 1j * log_l.imag)
 
 
-@pytest.mark.parametrize("lattice_size, scale_per_site, shape", REFERENCE_CASES)
-def test_cch_matches_naive_formula(lattice_size, scale_per_site, shape):
-    kw = {} if scale_per_site is None else {"scale_per_site": scale_per_site}
-    head = CapCoshHead(d_model=D_MODEL, lattice_size=lattice_size, **kw)
-    x = 0.1 * features(
-        shape, seed=2
-    )  # a/s of order 1: the tanh is neither linear nor flat
-    p = head.init(jax.random.key(2), x)
-    s = (scale_per_site or 0.4) * np.prod(lattice_size)
-
-    out = head.apply(p, x)
-
-    assert out.shape == (shape[0], 1) and out.dtype == jnp.complex128
-    np.testing.assert_allclose(out[:, 0], naive_cch_log_psi(p, x, s), atol=1e-10)
-
-
-def test_cch_is_a_sum_of_per_token_terms():
-    """No pooling: the same tokens twice give twice the uncapped a and phi (with s
-    so large that the tanh is the identity to 1e-12)."""
-    head = CapCoshHead(d_model=D_MODEL, lattice_size=(L, L), scale_per_site=1e9)
-    x = features((4, 9, 6))
-    p = perturbed(head.init(jax.random.key(5), x), seed=5)
-
-    once = head.apply(p, x)
-    twice = head.apply(p, jnp.concatenate([x, x], axis=1))
-
-    np.testing.assert_allclose(twice, 2 * once, rtol=1e-12)
-
-
 # ---------------------------------------------------------------------------
 # Bounds of the log-modulus
 # ---------------------------------------------------------------------------
@@ -241,20 +194,6 @@ def test_log_modulus_bounded_by_s_for_huge_inputs(name, factor):
     assert np.all(re <= S_DEFAULT)
     if name == "BOH":
         assert np.all(re >= 0)
-
-
-@pytest.mark.parametrize("factor", [1.0, 1e3])
-def test_cch_log_modulus_in_zero_to_s(factor):
-    """0 <= Re log psi <= s (a >= 0); huge tokens saturate it to s."""
-    head = CapCoshHead(d_model=D_MODEL, lattice_size=(L, L))
-    x = factor * features((8, 3, 3, 6))
-    p = perturbed(head.init(jax.random.key(3), x))
-
-    re = np.asarray(head.apply(p, x).real)
-
-    assert np.all(re >= 0) and np.all(re <= S_DEFAULT)
-    if factor > 1:
-        np.testing.assert_allclose(re, S_DEFAULT, rtol=1e-12)
 
 
 def test_coh_is_exactly_l_below_the_cap():
@@ -324,10 +263,10 @@ def all_finite(tree):
     return all(np.all(np.isfinite(np.asarray(v))) for v in jax.tree.leaves(tree))
 
 
-@pytest.mark.parametrize("name", ALL_HEADS)
+@pytest.mark.parametrize("name", HEADS)
 @pytest.mark.parametrize("factor", [1e2, 1e5])
 def test_gradients_finite_in_the_saturated_tanh_branch(name, factor):
-    head = ALL_HEADS[name](d_model=D_MODEL, lattice_size=(L, L))
+    head = HEADS[name](d_model=D_MODEL, lattice_size=(L, L))
     x = features()
     p = scaled(perturbed(head.init(jax.random.key(0), x)), factor)
     np.testing.assert_allclose(head.apply(p, x).real, S_DEFAULT, rtol=1e-12)
@@ -391,7 +330,6 @@ SYMMETRY_HEADS = {
     "OH": lambda: OutputHead(d_model=D_MODEL),  # control
     "BOH": lambda: BoundedOutputHead(d_model=D_MODEL, lattice_size=(L, L)),
     "COH": lambda: CappedOutputHead(d_model=D_MODEL, lattice_size=(L, L)),
-    "CCH": lambda: CapCoshHead(d_model=D_MODEL, lattice_size=(L, L)),
 }
 
 
@@ -440,9 +378,7 @@ def stored_setup(head):
     return setup_from_template(template, storage, {})
 
 
-@pytest.mark.parametrize(
-    "head", ["BoundedOutputHead", "CappedOutputHead", "CapCoshHead"]
-)
+@pytest.mark.parametrize("head", ["BoundedOutputHead", "CappedOutputHead"])
 def test_built_by_neural_network_and_reloaded_without_hilbert(head):
     setup = stored_setup(head)
     x = spins().reshape(-1, L * L)
@@ -478,9 +414,9 @@ def restore_float64():
     precision.set_network_dtype("float64")
 
 
-@pytest.mark.parametrize("name", ALL_HEADS)
+@pytest.mark.parametrize("name", HEADS)
 def test_float32_head_is_complex64_close_to_float64(name, restore_float64):
-    head = ALL_HEADS[name](d_model=D_MODEL, lattice_size=(2, 2))  # s = 1.6: tanh active
+    head = HEADS[name](d_model=D_MODEL, lattice_size=(2, 2))  # s = 1.6: tanh active
     x = features()
     p = perturbed(head.init(jax.random.key(4), x))
     ref = head.apply(p, x)
@@ -494,7 +430,7 @@ def test_float32_head_is_complex64_close_to_float64(name, restore_float64):
     assert same_log(low, ref, tol=1e-5)  # |log psi| <= 17: measured error <= 3e-6
 
 
-@pytest.mark.parametrize("name", ALL_HEADS)
+@pytest.mark.parametrize("name", HEADS)
 def test_float32_vit2d_model_through_state_kwargs(name, restore_float64):
     """The MCState path: float64 parameters, float32 network, complex128 output
     (Sequivariant adds the phase of z in complex128, as with OH)."""
@@ -524,13 +460,12 @@ def test_float32_vit2d_model_through_state_kwargs(name, restore_float64):
 def test_experiment_name_abbreviations():
     assert experiment_name("ViT2D", "BoundedOutputHead", (0, 0)) == "ViT2DBOH000"
     assert experiment_name("CvT3", "CappedOutputHead", (2, 2), 1) == "CvT3COH221"
-    assert experiment_name("ViT2D", "CapCoshHead", (0, 0)) == "ViT2DCCH000"
 
 
 @pytest.mark.parametrize("scale_per_site", [0.0, -0.4])
-@pytest.mark.parametrize("name", ALL_HEADS)
+@pytest.mark.parametrize("name", HEADS)
 def test_nonpositive_scale_per_site_raises(name, scale_per_site):
-    head = ALL_HEADS[name](
+    head = HEADS[name](
         d_model=D_MODEL, lattice_size=(L, L), scale_per_site=scale_per_site
     )
     with pytest.raises(ValueError):

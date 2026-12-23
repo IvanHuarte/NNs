@@ -15,7 +15,6 @@ from .SingleModules import (
     CNN,
     MLP,
     BoundedOutputHead,
-    CapCoshHead,
     CappedOutputHead,
     CNNLiang,
     ComplexHead,

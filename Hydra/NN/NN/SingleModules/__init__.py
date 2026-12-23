@@ -11,7 +11,6 @@ from .CvTexp import CvTexp
 from .CvTsquad import CvTsquad
 from .FluxFunc import (
     BoundedOutputHead,
-    CapCoshHead,
     CappedOutputHead,
     ComplexHead,
     DeepOutputHead,
