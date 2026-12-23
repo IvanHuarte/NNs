@@ -102,7 +102,10 @@ def test_CvT3_bad_options():
 # ------------------------------------------------------------------
 # Relative positional bias of the attention (attn_bias="relative")
 # ------------------------------------------------------------------
+import importlib
+
 import flax
+import flax.linen as linen
 import numpy as np
 
 from Hydra.NN.NN.SingleModules.CvT3 import relative_position_bias
@@ -203,3 +206,53 @@ def test_relative_position_bias_is_indexed_by_the_periodic_displacement():
         for j, (y_j, x_j) in enumerate(sites):
             expected[:, i, j] = table[:, (y_i - y_j) % H, (x_i - x_j) % W]
     np.testing.assert_array_equal(relative_position_bias(table), expected)
+
+
+class SoftmaxSpy:
+    """Stands for flax.linen inside CvT3.py and records the input of the softmax."""
+
+    def __init__(self):
+        self.scores = []
+
+    def __getattr__(self, name):
+        return getattr(linen, name)
+
+    def softmax(self, x, axis=-1):
+        self.scores.append(x)
+        return linen.softmax(x, axis=axis)
+
+
+def test_relative_bias_scores_on_a_non_square_token_grid(monkeypatch):
+    """The softmax of a block receives q.k / sqrt(d) + table[h, dy mod H, dx mod W]
+    in the block's own token order. A 4x6 grid catches what a square grid hides:
+    a transposed table or token order, and the scale of the bias."""
+    channels, heads, H, W = 6, 3, 4, 6
+    head_dim = channels // heads
+    block = ConvProjectionBlock(channels=channels, n_heads=heads, attn_bias="relative")
+    x = jax.random.normal(key, (2, H, W, channels))
+    params = with_random_tables(block.init(key, x))
+    spy = SoftmaxSpy()
+    monkeypatch.setattr(
+        importlib.import_module(ConvProjectionBlock.__module__), "nn", spy
+    )
+
+    _, state = block.apply(params, x, capture_intermediates=True)
+
+    (scores,) = spy.scores
+    queries = np.asarray(state["intermediates"]["DepthPointwiseConv_0"]["__call__"][0])
+    keys = np.asarray(state["intermediates"]["DepthPointwiseConv_1"]["__call__"][0])
+    table = np.asarray(params["params"][BIAS_TABLE])
+    assert table.shape == (heads, H, W)
+    sites = list(np.ndindex(H, W))  # row-major
+    expected = np.empty((x.shape[0], heads, H * W, H * W))
+    for h in range(heads):
+        channel = slice(h * head_dim, (h + 1) * head_dim)
+        for i, (y_i, x_i) in enumerate(sites):
+            for j, (y_j, x_j) in enumerate(sites):
+                content = np.sum(
+                    queries[:, y_i, x_i, channel] * keys[:, y_j, x_j, channel], axis=-1
+                )
+                bias = table[h, (y_i - y_j) % H, (x_i - x_j) % W]
+                expected[:, h, i, j] = content / np.sqrt(head_dim) + bias
+    # float64 rounding of the scores (|s| ~ 1) ~ 1e-15; a wrong index or scale ~ 1
+    np.testing.assert_allclose(scores, expected, rtol=0, atol=1e-12)
