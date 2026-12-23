@@ -5,7 +5,7 @@ All the modules were written with float64 parameters and activations
 (jax_enable_x64 is on). On consumer GPUs float64 runs at 1/32-1/64 of the
 float32 rate, so the forward passes (local energy, sampling) dominate the
 step time. set_network_dtype("float32") switches the dtype used by the
-modules of the transformer networks (ViT2D, CvT3, toolbox, OutputHead /
+modules of the transformer networks (ViT2D, CvT3, CTWF, toolbox, OutputHead /
 DeepOutputHead) before the model is built. The momentum projection
 (Sequivariant) and everything outside the network (SR, energies) stay in
 float64/complex128.
@@ -51,6 +51,7 @@ _MODULES = {
     "Hydra.NN.NN.SingleModules.CvT3": ("DTYPE",),
     "Hydra.NN.NN.SingleModules.CvTsquad": ("DTYPE",),
     "Hydra.NN.NN.SingleModules.PCvT": ("DTYPE",),
+    "Hydra.NN.NN.SingleModules.CTWF": ("DTYPE",),
     "Hydra.NN.NN.SingleModules.MPSHead": ("DTYPE",),
     "Hydra.NN.NN.SingleModules.SpinMPSHead": ("DTYPE",),
     "Hydra.NN.NN.SingleModules.SpinTTNHead": ("DTYPE",),

@@ -53,7 +53,8 @@ class Sequivariant(nn.Module):
                           cancels the 1/|z|^2 of the log-derivatives.
                           Same parameters as "angle" (checkpoints compatible).
         "site"            the head returns one complex log-amplitude per
-                          site of the output grid, F (B, H, W) (SiteHead), and
+                          site of the output grid, F (B, H, W) (SiteHead,
+                          PairComplexHead), and
                               psi = sum_r chi_k(r) exp(F_r),
                           the exact projection of an unconstrained state:
                           smooth for every irrep (also the real ones, where
@@ -117,6 +118,12 @@ class Sequivariant(nn.Module):
         z = (characters * x[..., 0].astype(jnp.complex128)).sum(axis=(1, 2))
 
         log_psi = self.SeqV[-1](x)  # log_psi = (B, 1)
+        if log_psi.ndim > 2:
+            raise ValueError(
+                f"phase_mode={self.phase_mode!r} needs a head returning log psi "
+                f"(B, 1), got shape {log_psi.shape}: a per-site head (SiteHead, "
+                'PairComplexHead) needs phase_mode "site"'
+            )
         if self.phase_mode == "angle":
             phase_k = _angle(z + self.z_eps)[:, None]  # phase_k = (B, 1)
             log_psi_k = log_psi + 1j * phase_k

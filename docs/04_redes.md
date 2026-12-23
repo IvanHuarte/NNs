@@ -151,6 +151,10 @@ el número de parámetros. Un código inválido produce un error que lista los v
      z → 0.
    * `"log"`: log ψ = cabeza + log z, es decir ψ = e^cabeza·z; ψ se anula de forma continua
      en z = 0. Mismos parámetros que `angle` (checkpoints intercambiables).
+   * `"site"`: la cabeza da una log-amplitud compleja por sitio de la malla, F `(B, H, W)`
+     (`SiteHead`, `PairComplexHead`), y ψ_k = Σ_r χ_k(r)·e^{F_r}: la proyección exacta de un
+     estado sin restricciones, sin el canal 0. Con `"angle"` o `"log"` una cabeza por sitio
+     da un ValueError al construir la red.
 
 **`coset = (s_y, s_x)`**: la entrada se desplaza por todos los t ∈ {0..s_y−1}×{0..s_x−1} y
 se combina ψ_k(x) = Σ_t e^{−ik·t} ψ(T_t x). Coste: s_y·s_x pasadas.
@@ -402,6 +406,80 @@ de r_i − r_j, así que conserva la equivariancia, y nace a cero: con la misma 
 de partida es la de `"none"`, y un checkpoint de `"none"` se carga entero (`load` `"A"`);
 las tablas aparecen como «random init» y empiezan a cero, de modo que ψ no cambia.
 
+### CTWF — *convolutional transformer wave function* (arXiv:2503.10462)
+
+La red de Chen, Naik y Heyl (Fig. 1 y ec. (1) del artículo) con su propia salida. Plantilla,
+con `C4v` (A1) y `Z2` (par) activos en `symm_wrapper` para las 16 operaciones del artículo:
+
+```json
+"template": {"Sequivariant": {"CTWF": {}, "PairComplexHead": {}, "irrep": [0, 0],
+                              "phase_mode": "site"}}
+```
+
+Red, sobre espines s = ±1:
+
+1. Embedding: convolución 3×3 circular, 1 → c canales.
+2. n bloques de tres subbloques residuales, x ← x + f(x/√(k+1)), con k = 0…3n−1 el índice
+   global del subbloque. Esa división es la «Norm» del artículo: divide por la desviación
+   típica esperada al inicializar, contando una unidad de varianza por el embedding y otra
+   por cada subbloque sumado; no hay LayerNorm.
+   * Conv Unit: f(x) = Conv_K×K(gelu(x)).
+   * MHSA: f(x) = W_O·concat_h softmax((Q_h K_hᵀ + P_h)/√d)·V_h, con Q, K, V (c → d por
+     cabeza) y W_O lineales sin sesgo y la codificación de posición relativa
+     P_h[i, j] = p_h[(r_i − r_j) mod (L0, L1)]: una tabla L0×L1 por cabeza y bloque.
+   * IRFFN: f(x) = Conv1×1(gelu(DWConv_K×K(gelu(Conv1×1(x))))), con 4c canales ocultos y la
+     convolución central *depthwise*.
+3. Salida x/√(3n+1): malla `(B, L0, L1, c)`.
+4. `PairComplexHead` (sin parámetros): z_j = x_j + i·x_{j+c/2} para j < c/2 y
+   F_r = log Σ_j e^{z_j(r)}; Sequivariant `"site"` da ψ_k(s) = Σ_r χ_k(r)·e^{F_r}. En
+   k = 0 es el «Sum» del artículo, que promedia sobre canales y sitios (un factor constante).
+
+Sin stride (un token por sitio) toda la red es equivariante bajo cualquier traslación, así
+que la proyección a cualquier momento sale de la misma pasada (sin `coset`), y `C4v` con
+`momentum` da el grupo pequeño fuera de Γ y M.
+
+| Campo | Defecto | Significado |
+|---|---|---|
+| `n_blocks` | — | n, bloques [Conv Unit, MHSA, IRFFN] |
+| `channels` | — | c, canales; par (la cabeza los empareja) |
+| `n_heads` | — | h, cabezas de atención |
+| `head_dim` | — | d, dimensión de Q, K y V por cabeza (el artículo usa d = c/h) |
+| `kernel` | `[3, 3]` | Kernel de la Conv Unit y de la convolución depthwise de la IRFFN |
+| `relative_positions` | `true` | P_h en la ec. (1); `false`: atención softmax sin posiciones (ablación de la Tabla I) |
+
+Lo que el artículo no fija sigue la implementación pública de los autores
+(`quantax.model.ConvTransformer`, github.com/ChenAo-Phys/quantax, commit 766d1cb de
+diciembre de 2024, la versión vigente al publicarse el artículo): embedding 3×3 con stride 1;
+sesgos en el embedding, la Conv Unit y las tres convoluciones de la IRFFN y ninguno en Q, K,
+V y W_O; GELU con la aproximación tanh; un residuo por subbloque y ninguno dentro de la
+IRFFN; la primera mitad de los canales es la parte real; inicialización LeCun normal
+(embedding, Q, K, V, W_O y la depthwise) y He normal (Conv Unit y las dos 1×1 de la IRFFN),
+con sesgos y p_h a cero. Con esas elecciones el número de parámetros es el del artículo
+(`test_CTWF.py`):
+
+| Red | n | c | d | h | Parámetros |
+|---|---|---|---|---|---|
+| 10x10 (Fig. 2) | 5 | 48 | 12 | 4 | 255 440 |
+| 6x6, Tabla I (Q/K/V lineal, IRFFN conv, RPE) | 1 | 18 | 9 | 2 | 7 884 |
+| 6x6, Tabla I, sin RPE | 1 | 18 | 9 | 2 | 7 812 |
+
+El artículo no da n en 6x6: los parámetros fijan n = 1 (con n = 2 serían 15 588). La fila
+sin RPE imprime c = 16, d = 8, pero su número de multiplicaciones-acumulaciones (MACs) es el
+de la fila con RPE y c = 18, y con c = 16 saldrían 6 272 parámetros: es c = 18. Las demás
+filas de la Tabla I son variantes que no se implementan; sus parámetros también salen con
+n = 1: IRFFN sin la depthwise (7 164), Q/K/V con una convolución depthwise 3×3 por cabeza
+delante de la proyección (+9·c·h: 8 136 y 7 208) y la atención factorizada (7 992).
+
+**Coste en 10x10** (medido en CPU en float64, frente a la CvT3 de `gen.py`: 116 460
+parámetros, stride 2 con coset): 255 440 parámetros, así que el Jacobiano del SR ocupa
+2,2 veces más; 64 frente a 26 MFLOP por muestra en la pasada directa (1,02 frente a 0,41
+GFLOP con C4v × Z2), y 295 frente a 158 MiB por muestra de memoria temporal en el Jacobiano
+por muestra con C4v × Z2. La atención crece como N²: QKᵀ y AV son el 16 % de las operaciones
+en 10x10, el 33 % en 16x16 y el 66 % en 32x32 (red de 10x10 del artículo), con h·N² pesos
+de atención por bloque y muestra (4,2 M en 32x32 con h = 4).
+
+Sigue `network_dtype`.
+
 ### Otros backbones
 
 | Módulo | Resumen | Notas |
@@ -429,6 +507,7 @@ las tablas aparecen como «random init» y empiezan a cero, de modo que ψ no ca
 | `BoundedOutputHead` (BOH) | `d_model`, `scale_per_site=0.4`, `modulus_init_scale=0.1` | Suma sobre tokens → LN → z; log ψ = s·tanh(a(z)/s) + i·φ(z), con a(z) = Σ_j log cosh(u_j·z + c_j), φ(z) = Σ_j log cosh(w_j·z + d_j), todos los parámetros reales y sin las LN de OutputHead; s = `scale_per_site`·N. Acota log\|ψ\| de la cabeza a [0, s). El kernel de a nace con `modulus_init_scale` veces la varianza de xavier (1.0 = xavier). Por qué: el SR tiene autovalores pequeños que, sobre una ψ muy picuda, la afilan aún más aunque la energía no mejore; la cota limita cuánto puede afilarla (precedente: salida tanh de escala fija en arXiv:2011.11214). `(B,1)` complejo. Sigue `network_dtype`. |
 | `CappedOutputHead` (COH) | `d_model`, `scale_per_site=0.4` | Suma sobre tokens → LN → z; L(z) = log c + Σ_j log cosh(w_j·z + b_j), con w, b complejos (Dense complejo, como ComplexHead) y log c real entrenable (su parte imaginaria sólo sería una fase global); log ψ = cap(Re L) + i·Im L, cap(x) = x si x ≤ 0 y s·tanh(x/s) si x > 0 (pendiente 1 en 0). Acota log\|ψ\| < s sólo por arriba. Por qué: en J1-J2 1D, con esta cota convergen todos los runs, que sin ella divergían a menudo (sin comprobar aún en 2D). `(B,1)` complejo. Sigue `network_dtype`. |
 | `MPSHead` | `bond_dim`, `n_mps=2`, `init_scale=1e-2` | MPS de backflow (arXiv:2603.14425): entrada la malla `(B,H,W,C)` del backbone (con stride/token (s_y,s_x), H = L0/s_y, W = L1/s_x: un sitio del MPS por token). A_r = 1 + T·LN(x_r) (D×D complejas, T común a todos los sitios); ψ = Σ_j Σ_c Tr ∏ A sobre el camino por filas desplazado c columnas: `(B,1)` complejo, invariante bajo las traslaciones de la malla (el coset añade las del token). Coste W·N·n_mps·D³ por muestra. Para arrancar de una red entrenada: `"Transversal": {"OutputHead": {}, "MPSHead": {}}` con `init_scale=1e-3` y `load` `[["stageX0","0","0"],["stageX0","1","10"]]`. Sigue `network_dtype`. |
+| `PairComplexHead` | — | Sin parámetros: empareja los C canales (C par) en z_j = x_j + i·x_{j+C/2} y da F = log Σ_j e^{z_j} por sitio, `(B,H,W)` complejo; sólo con Sequivariant `"site"` (salida de CTWF, §4.6) |
 | `SzaboOutput` | — | Para salidas aplanadas `(B,N,C)` |
 | `Sum`, `Mean`, `FinalFF` | — | Reductores |
 
@@ -446,7 +525,7 @@ corresponden.
 
 ## 4.7 Precisión numérica de la red
 
-Ver §5.5. Resumen: `network_dtype: "float32"` ejecuta ViT2D, CvT3 y sus cabezas en float32
+Ver §5.5. Resumen: `network_dtype: "float32"` ejecuta ViT2D, CvT3, CTWF y sus cabezas en float32
 con parámetros, Jacobiano y SR en float64 (unas 4 veces más rápido); `matmul_precision`
 debe quedarse en `"highest"`.
 

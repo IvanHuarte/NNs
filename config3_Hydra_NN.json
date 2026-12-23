@@ -56,6 +56,15 @@
             "strides":[[1, 1]],
             "final_architecture": null
         },
+        "CTWF":{
+            "n_blocks": 5,
+            "channels": 48,
+            "n_heads": 4,
+            "head_dim": 12,
+            "kernel": [3, 3],
+            "relative_positions": true
+        },
+        "PairComplexHead":{},
         "ARViT":{
             "embedding_d": 32,
             "n_heads": 4,

@@ -13,6 +13,7 @@ from .FluxModules import (
 from .SingleModules import (
     CMLP,
     CNN,
+    CTWF,
     MLP,
     BoundedOutputHead,
     CappedOutputHead,
@@ -29,6 +30,7 @@ from .SingleModules import (
     Mean,
     MPSHead,
     OutputHead,
+    PairComplexHead,
     PCvT,
     PEPSHead,
     SiteHead,

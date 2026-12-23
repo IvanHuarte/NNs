@@ -64,7 +64,7 @@ LeavesGradient se han reescrito (capítulo 6).
   activaciones. `MLP.only_phase: true` siempre falla. `Transversal` con una `operation`
   desconocida actúa como identidad.
 * `CvT3`: `strides_qkv` y `n_mlp_layers` no se usan; el `kernel` sólo afecta al embedding.
-* Sólo ViT2D, CvT3 y sus cabezas siguen `network_dtype`; el resto se queda en float64.
+* Sólo ViT2D, CvT3, CTWF y sus cabezas siguen `network_dtype`; el resto se queda en float64.
 
 **Observables y scripts**
 

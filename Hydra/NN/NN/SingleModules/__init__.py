@@ -3,6 +3,7 @@ from .Ansatz import Factorized, FactorMod, Jastrow_wrap
 from .CMLP import CMLP
 from .CNN import CNN
 from .CNNLiang import CNNLiang
+from .CTWF import CTWF, PairComplexHead
 from .CvT import CvT
 from .CvT2 import CvT2
 from .CvT3 import CvT3

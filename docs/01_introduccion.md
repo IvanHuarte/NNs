@@ -54,4 +54,5 @@ operadores), **JAX** (GPU, diferenciación automática) y **Flax** (redes neuron
 | **Simetrías declaradas** | Operaciones con las que conmuta el H de un modelo, leídas de sus términos (`CouplingModel.is_symmetric_under`); el protocolo sólo proyecta sobre ellas |
 | **V-score** | V = N·Var(E)/E²: medida intensiva de la calidad del estado |
 | **minSR / NTK** | SR resuelto en el espacio de muestras (cuando hay más parámetros que muestras) |
+| **Pair complex** | Salida de CTWF: los c canales reales de cada sitio se emparejan en c/2 complejos z_j = x_j + i·x_{j+c/2} y ψ = Σ e^{z} (`PairComplexHead`) |
 | **Unidades de Pauli** | Hamiltoniano escrito con σ; para Heisenberg, E(Pauli) = 4·E(S) |

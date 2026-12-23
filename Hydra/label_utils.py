@@ -159,6 +159,7 @@ class SimLabels:
 HEAD_ABBR = {
     "OutputHead": "OH",
     "SiteHead": "SH",
+    "PairComplexHead": "PC",
     "MPSHead": "MPS",
     "SpinMPSHead": "SMPS",
     "SpinTTNHead": "STTN",
