@@ -55,4 +55,5 @@ operadores), **JAX** (GPU, diferenciación automática) y **Flax** (redes neuron
 | **V-score** | V = N·Var(E)/E²: medida intensiva de la calidad del estado |
 | **minSR / NTK** | SR resuelto en el espacio de muestras (cuando hay más parámetros que muestras) |
 | **Pair complex** | Salida de CTWF: los c canales reales de cada sitio se emparejan en c/2 complejos z_j = x_j + i·x_{j+c/2} y ψ = Σ e^{z} (`PairComplexHead`) |
+| **Emparejamiento con backflow (BPH)** | ψ(s) = determinante de una matriz de emparejamiento ↑↓ que la red genera a partir de toda la configuración: un estado RVB proyectado con backflow (`BackflowPairingHead`) |
 | **Unidades de Pauli** | Hamiltoniano escrito con σ; para Heisenberg, E(Pauli) = 4·E(S) |

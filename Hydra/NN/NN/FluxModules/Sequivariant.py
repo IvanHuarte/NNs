@@ -5,6 +5,8 @@ from netket.jax import logsumexp_cplx
 
 from Hydra.utils import _angle
 
+from ..SingleModules.ConfigurationHead import apply_head
+
 
 def get_characters(
     lattice_size: tuple[int, int], irrep: tuple[int, int]
@@ -62,6 +64,9 @@ class Sequivariant(nn.Module):
                           cancellation on the configurations forbidden by
                           symmetry, also in float32. Channel 0 is not used.
 
+    A ConfigurationHead (BackflowPairingHead) as the last module also
+    receives the input configuration.
+
     coset: (sy, sx) or None
         A backbone with stride/tokens (sy, sx) is only equivariant under
         translations by (sy, sx): the projection above fixes the phase of
@@ -104,20 +109,23 @@ class Sequivariant(nn.Module):
                 f"phase_mode={self.phase_mode!r}, expected one of {PHASE_MODES}"
             )
 
+        configuration = x
         for module in self.SeqV[:-1]:
             x = module(x)
 
         _, H, W, _ = x.shape
 
         if self.phase_mode == "site":
-            return self._project_sites(self.SeqV[-1](x), (H, W))
+            return self._project_sites(
+                apply_head(self.SeqV[-1], x, configuration), (H, W)
+            )
 
         characters = get_characters((H, W), self.irrep)  # (B, H, W)
 
         # Get Theta_K
         z = (characters * x[..., 0].astype(jnp.complex128)).sum(axis=(1, 2))
 
-        log_psi = self.SeqV[-1](x)  # log_psi = (B, 1)
+        log_psi = apply_head(self.SeqV[-1], x, configuration)  # (B, 1)
         if log_psi.ndim > 2:
             raise ValueError(
                 f"phase_mode={self.phase_mode!r} needs a head returning log psi "

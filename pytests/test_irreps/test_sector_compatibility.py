@@ -1,7 +1,7 @@
 """
 Sector compatibility of a simulation (Hydra/sector_compatibility.py): rule (a),
 point group and momentum of each stage; rule (b), warm starts from stages and
-from other runs; and the refusal at the start of VMC_simulation.py, before any
+from other runs; rule (f), pairing heads need Sz = 0; and the refusal at the start of VMC_simulation.py, before any
 sampler is built.
 
 Run (CPU is enough):
@@ -63,6 +63,36 @@ def config_nn(
     config["T"] = {f"stage{k}": s for k, s in enumerate(stages)}
     config["load_model"] = copy.deepcopy(load_model or NO_LOAD)
     return config
+
+
+# ----------------------------------------------------------------------------
+# (f) pairing heads need Sz = 0
+
+
+def pairing_stage():
+    """A k = (0, 0) stage of ViT2D + BackflowPairingHead (Sequential)."""
+    return {"template": {"Sequential": {"ViT2D": {}, "BackflowPairingHead": {}}}}
+
+
+@pytest.mark.parametrize("sz_total", [None, 1])
+def test_pairing_head_without_sz0_is_refused(sz_total):
+    report = check_sector_compatibility(
+        config_nn(stage((0, 0)), pairing_stage()), SIZE, sz_total=sz_total
+    )
+
+    assert [stage for stage, _ in report.errors] == ["stage1"]
+    assert "sz_total" in report.errors[0][1]
+
+
+def test_pairing_head_with_sz0_and_other_heads_without_it_pass():
+    with_pairing = check_sector_compatibility(
+        config_nn(pairing_stage()), SIZE, sz_total=0
+    )
+    without_pairing = check_sector_compatibility(
+        config_nn(stage((0, 0))), SIZE, sz_total=None
+    )
+
+    assert with_pairing.errors == [] and without_pairing.errors == []
 
 
 # ----------------------------------------------------------------------------

@@ -1,5 +1,6 @@
 # Importation of single modules
 from .Ansatz import Factorized, FactorMod, Jastrow_wrap
+from .BackflowPairingHead import BackflowPairingHead
 from .CMLP import CMLP
 from .CNN import CNN
 from .CNNLiang import CNNLiang

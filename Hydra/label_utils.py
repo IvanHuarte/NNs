@@ -169,6 +169,7 @@ HEAD_ABBR = {
     "ComplexHead": "CH",
     "BoundedOutputHead": "BOH",
     "CappedOutputHead": "COH",
+    "BackflowPairingHead": "BPH",
     "SzaboOutput": "SzO",
 }
 # Flux modules (NN/NN/FluxModules): they route other modules

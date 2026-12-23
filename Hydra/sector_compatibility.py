@@ -38,6 +38,9 @@ wrapper). Two rules:
     momentum with open boundaries, no C4v with anisotropic couplings, no Z2
     with a longitudinal field. A model without a declaration is assumed to
     have them all, with a warning.
+(f) Pairing heads. BackflowPairingHead pairs every up spin with a down spin:
+    psi = 0 outside Sz = 0, so a run with it needs config0 sz_total = 0
+    (otherwise the sampler sits on configurations of zero amplitude).
 
 Momenta are compared as fractions of the lattice, q / L (modulo 1/s for a
 stride s), so a source of another size is compared by its physical momentum.
@@ -235,7 +238,7 @@ def stage_point_sectors(config_nn, lattice_size) -> list[StageSector]:
 
 
 def check_sector_compatibility(
-    config_nn, lattice_size, *, check_sources=True, models=None
+    config_nn, lattice_size, *, check_sources=True, models=None, sz_total=None
 ) -> SectorReport:
     """The rules of the module docstring on every stage; every finding at once.
 
@@ -246,8 +249,10 @@ def check_sector_compatibility(
             configurations of another machine: their paths are not here).
         models: The coupling models of every point of the sweep
             (ModelFactory.coupling_models) for rule (e); None skips it.
+        sz_total: config0 sz_total for rule (f) (None: no Sz constraint).
     """
     report = SectorReport()
+    _check_pairing_sz(config_nn, sz_total, report)
     sectors = stage_point_sectors(config_nn, lattice_size)
     declared = models is not None and _declares_symmetries(models, report)
     for sector in sectors:
@@ -270,13 +275,17 @@ def check_sector_compatibility(
     return report
 
 
-def require_compatible_sectors(config_nn, lattice_size, models=None) -> SectorReport:
+def require_compatible_sectors(
+    config_nn, lattice_size, models=None, sz_total=None
+) -> SectorReport:
     """check_sector_compatibility for a run: prints warnings and notes, raises on errors.
 
     Raises:
         IncompatibleSectorsError: Listing every error.
     """
-    report = check_sector_compatibility(config_nn, lattice_size, models=models)
+    report = check_sector_compatibility(
+        config_nn, lattice_size, models=models, sz_total=sz_total
+    )
     for line in report.notes:
         print(f"Sectors: {line}")
     for where, message in report.warnings:
@@ -288,6 +297,36 @@ def require_compatible_sectors(config_nn, lattice_size, models=None) -> SectorRe
             f"(validate_configs.py reports them before a launch):\n{lines}"
         )
     return report
+
+
+PAIRING_HEADS = ("BackflowPairingHead",)
+
+
+def _check_pairing_sz(config_nn, sz_total, report: SectorReport):
+    """Rule (f): a pairing head needs sz_total = 0."""
+    if sz_total == 0:
+        return
+    for stage, stage_config, _ in stage_symm_wrappers(config_nn):
+        heads = sorted(set(PAIRING_HEADS) & _template_modules(stage_config["template"]))
+        if heads:
+            report.errors.append(
+                (
+                    stage,
+                    f"{heads[0]} is zero outside Sz = 0, but config0 sz_total is "
+                    f"{sz_total}: set it to 0",
+                )
+            )
+
+
+def _template_modules(template) -> set[str]:
+    """Module names of a stage template (the keys holding a dict, without the
+    "_<suffix>" that repeats a module)."""
+    names = set()
+    for key, value in template.items():
+        if isinstance(value, dict):
+            names.add(key.split("_")[0])
+            names |= _template_modules(value)
+    return names
 
 
 def _check_point_group(sector: StageSector, report: SectorReport):

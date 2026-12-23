@@ -15,6 +15,7 @@ from .SingleModules import (
     CNN,
     CTWF,
     MLP,
+    BackflowPairingHead,
     BoundedOutputHead,
     CappedOutputHead,
     CNNLiang,

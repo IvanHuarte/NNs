@@ -58,6 +58,7 @@ _MODULES = {
     "Hydra.NN.NN.SingleModules.SpinBTTNHead": ("DTYPE",),
     "Hydra.NN.NN.SingleModules.PEPSHead": ("DTYPE",),
     "Hydra.NN.NN.SingleModules.FluxFunc": ("DTYPE", "CDTYPE"),
+    "Hydra.NN.NN.SingleModules.BackflowPairingHead": ("DTYPE",),
     "Hydra.NN.ARNN.base": ("DTYPE",),
     "Hydra.NN.ARNN.layers": ("DTYPE",),
     "Hydra.NN.ARNN.SingleModules.ARViT2D": ("DTYPE",),

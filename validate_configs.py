@@ -256,7 +256,11 @@ def check_sectors(cfg, report, skip_paths):
         try:
             models = ModelFactory(size, cfg.cm).coupling_models()
             sectors = check_sector_compatibility(
-                cfg.nn, tuple(size), check_sources=not skip_paths, models=models
+                cfg.nn,
+                tuple(size),
+                check_sources=not skip_paths,
+                models=models,
+                sz_total=cfg.sim["sz_total"],
             )
         except SECTOR_BUILD_ERRORS as exc:  # the dry run says why
             report.warning(where, f"sectors not checked: {type(exc).__name__}: {exc}")

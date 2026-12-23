@@ -221,6 +221,12 @@
             "d_model": 60,
             "scale_per_site": 0.4
         },
+        "BackflowPairingHead":{
+            "pairing_dim": 60,
+            "hidden_dim": null,
+            "pairing_signs": "periodic",
+            "decay_length_init": 1.0
+        },
         "DeepOutputHead":{
             "d_model": [30, 30],
             "activations_real": [0, 0],

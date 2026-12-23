@@ -132,7 +132,7 @@ el número de parámetros. Un código inválido produce un error que lista los v
 
 | Módulo | Campos (defecto) | Operación |
 |---|---|---|
-| `Sequential` | — | `x = m(x)` en orden |
+| `Sequential` | — | `x = m(x)` en orden; una `ConfigurationHead` al final recibe además la configuración |
 | `SingleModule` | `mode=None` | `None`: identidad; `"modulus"`: `x + 0i`; `"phase"`: `1 + i·x` |
 | `SplitTraining` | — | `Modulus(x) + 1j·Phase(x)` (ambos `(B,1)`) |
 | `Transversal` | `operation="sum"`, `post_norm=False` | Ramas paralelas combinadas: `sum`, `sum_angles`, `product`, `mean`, `modulus_marshall`, `None` |
@@ -145,7 +145,8 @@ el número de parámetros. Un código inválido produce un error que lista los v
    `(B, H, W, C)` equivariante bajo traslaciones.
 2. Con los caracteres χ_k(r) = exp(2πi(n_y r_y/H + n_x r_x/W)) sobre la malla de salida se
    forma z = Σ_r χ_k(r)·x[..., 0] (sólo el canal 0).
-3. El último submódulo (la cabeza) da la log-amplitud.
+3. El último submódulo (la cabeza) da la log-amplitud. Una `ConfigurationHead`
+   (`BackflowPairingHead`) recibe además la configuración de entrada.
 4. `phase_mode`:
    * `"angle"` (por defecto): log ψ = cabeza + i·arg(z). La amplitud no se anula donde
      z → 0.
@@ -343,6 +344,9 @@ los errores a la vez (`IncompatibleSectorsError`):
   el modelo en todos los puntos del barrido (§7.1): ni momento con `bc: open`, ni C4v con
   acoplos anisótropos u orden `snake_*`, ni Z2 con campo longitudinal. Si el modelo no
   declara nada, se suponen todas con un aviso.
+* **(f) Cabezas de emparejamiento.** `BackflowPairingHead` empareja cada espín ↑ con uno ↓:
+  ψ = 0 fuera de Sz = 0, así que exige `sz_total: 0` en config0 (si no, el sampler se queda
+  en configuraciones de amplitud nula).
 
 Un fallo al leer el origen de `load_from` (JSON roto, ficheros que faltan…) sólo da un aviso.
 Un Z2 con `symm_modulus` no fija una paridad: para estas reglas el stage no tiene z2.
@@ -508,6 +512,7 @@ Sigue `network_dtype`.
 | `CappedOutputHead` (COH) | `d_model`, `scale_per_site=0.4` | Suma sobre tokens → LN → z; L(z) = log c + Σ_j log cosh(w_j·z + b_j), con w, b complejos (Dense complejo, como ComplexHead) y log c real entrenable (su parte imaginaria sólo sería una fase global); log ψ = cap(Re L) + i·Im L, cap(x) = x si x ≤ 0 y s·tanh(x/s) si x > 0 (pendiente 1 en 0). Acota log\|ψ\| < s sólo por arriba. Por qué: en J1-J2 1D, con esta cota convergen todos los runs, que sin ella divergían a menudo (sin comprobar aún en 2D). `(B,1)` complejo. Sigue `network_dtype`. |
 | `MPSHead` | `bond_dim`, `n_mps=2`, `init_scale=1e-2` | MPS de backflow (arXiv:2603.14425): entrada la malla `(B,H,W,C)` del backbone (con stride/token (s_y,s_x), H = L0/s_y, W = L1/s_x: un sitio del MPS por token). A_r = 1 + T·LN(x_r) (D×D complejas, T común a todos los sitios); ψ = Σ_j Σ_c Tr ∏ A sobre el camino por filas desplazado c columnas: `(B,1)` complejo, invariante bajo las traslaciones de la malla (el coset añade las del token). Coste W·N·n_mps·D³ por muestra. Para arrancar de una red entrenada: `"Transversal": {"OutputHead": {}, "MPSHead": {}}` con `init_scale=1e-3` y `load` `[["stageX0","0","0"],["stageX0","1","10"]]`. Sigue `network_dtype`. |
 | `PairComplexHead` | — | Sin parámetros: empareja los C canales (C par) en z_j = x_j + i·x_{j+C/2} y da F = log Σ_j e^{z_j} por sitio, `(B,H,W)` complejo; sólo con Sequivariant `"site"` (salida de CTWF, §4.6) |
+| `BackflowPairingHead` (BPH) | `pairing_dim`, `hidden_dim=null` (4·`pairing_dim`), `pairing_signs="periodic"`, `decay_length_init=1.0` | Estado RVB proyectado con backflow (arXiv:2612.20042): ψ(s) = (−1)^{Σ_a r_a}·det Φ_{r_a r′_b}(s), filas en los sitios ↑ y columnas en los ↓, Φ_ij = ζ_ij Σ_c y↑_ic K_c(R_i − R_j) y↓_jc. Recibe la malla del backbone y la configuración: sólo como último módulo de `Sequential` o `Sequivariant`. `(B,1)` complejo, ψ real con signo. Exige `sz_total: 0`. Sigue `network_dtype`. Detalles abajo. |
 | `SzaboOutput` | — | Para salidas aplanadas `(B,N,C)` |
 | `Sum`, `Mean`, `FinalFF` | — | Reductores |
 
@@ -522,6 +527,45 @@ a ≈ 3 y a/s ≈ 0.5, 0.2 y 0.08 en 4x4, 6x6 y 10x10. COH nace con |Re L| < 1, 
 casi la identidad: la cota sólo actúa si el nivel de Re L sube hasta s. Para arrancar desde una red con OutputHead, cargue sólo el
 backbone (`load` `[["stageX0","0","0"]]`): los parámetros de las cabezas no se
 corresponden.
+
+**Cabeza de emparejamiento con backflow (BPH).** `BackflowPairingHead` convierte cualquier
+backbone que devuelva una malla `(B,H,W,C)` en un estado RVB con backflow en el sector
+Sz = 0 (arXiv:2612.20042):
+
+1. Una LayerNorm de la malla y dos redes Dense → GELU → Dense dan un vector y↑_i y otro y↓_i
+   de dimensión `pairing_dim` por sitio. Con tokens de t0×t1 sitios (H = L0/t0, W = L1/t1),
+   la última Dense da los t0·t1 vectores de cada token, en el orden de la tokenización de
+   ViT2D.
+2. Φ_ij(s) = ζ_ij Σ_c y↑_ic(s)·K_c(R_i − R_j)·y↓_jc(s), con el núcleo
+   K_c(R) = W_c(R mod L)·exp(−|R|/λ): un peso entrenable por desplazamiento y canal, una
+   longitud λ entrenable que empieza en `decay_length_init` (en espaciados de red) y |R| la
+   distancia de imagen mínima. Los ζ_ij = ±1 son fijos (`pairing_signs`): `"periodic"`
+   (todos +1), `"antiperiodic"` (antiperiódico en las dos direcciones) o `"pi_flux"` (flujo π
+   por plaqueta en el gauge de Landau, ζ_ij = (−1)^{c_i(r_j − r_i)} con r fila y c columna;
+   sólo lados pares).
+3. ψ(s) = (−1)^{Σ_a r_a}·det Φ_{r_a r′_b}, con filas en los N/2 sitios ↑ y columnas en los N/2
+   ↓, en orden creciente (índices por filas desde 0). El signo es el de ordenar los fermiones
+   (↑ antes que ↓) y hace que ψ sea exactamente el pfaffiano fermiónico Pf[Φ^{s_i s_j}_ij]
+   (test contra la expansión del pfaffiano). El determinante suma los (N/2)! recubrimientos
+   por enlaces ↑↓, cada uno con el producto de sus Φ.
+
+Los parámetros son reales: ψ es real con signo, log ψ = log|det| + iπ·[ψ < 0]. Fuera de
+Sz = 0, ψ = 0 (log ψ = finfo.min); la regla (f) de §4.5 exige `sz_total: 0`.
+
+*Momento.* Con un backbone equivariante bajo todas las traslaciones, el estado tiene momento
+(0, 0) en una red de lados pares para cualquier `pairing_signs`, y
+Σ_t e^{−ik·t} ψ(T_t s) = 0 para k ≠ 0 (tests): sumar traslaciones no da otro momento. Por eso:
+
+| Plantilla | Sector |
+|---|---|
+| `{"Sequential": {"CvT3": {}, "BackflowPairingHead": {}}}` | k = (0, 0): el estado del artículo; backbone sin stride |
+| `{"Sequivariant": {"CvT3": {}, "BackflowPairingHead": {}, "irrep": [n_y, n_x], "phase_mode": "log"}}` | Cualquier k: ψ_k = ψ·z, con z = Σ_r χ_k(r)·x_r0 del canal 0 del backbone; con tokens, `coset` igual al token |
+
+C4v y Z2 proyectan encima como con cualquier otra cabeza; el estado no es simétrico bajo C4v,
+así que las otras irreps de (0, 0) salen proyectando. Coste por configuración:
+N²·`pairing_dim` productos para Φ y una LU de (N/2)×(N/2), pequeño frente al backbone (en
+10x10, unas 10⁵ operaciones el determinante frente a unas 10⁸ un ViT de 16 bloques). No
+incluye el sesgo de campo medio β·g^DSL del artículo.
 
 ## 4.7 Precisión numérica de la red
 
@@ -540,7 +584,10 @@ debe quedarse en `"highest"`.
      convierta la entrada con `x.astype(DTYPE)` y registre el módulo en
      `precision._MODULES`;
    * no use convoluciones agrupadas (falla `jax.jacrev` bajo la malla de NetKet): use
-     `toolbox.DepthwiseConv`.
+     `toolbox.DepthwiseConv`;
+   * una cabeza que necesite también la configuración de espines hereda de
+     `ConfigurationHead` (`SingleModules/ConfigurationHead.py`): `Sequential` y
+     `Sequivariant` la llaman con `(features, configuration)`.
 2. Exportarlo en `Hydra/NN/NN/SingleModules/__init__.py`.
 3. En `Hydra/NN/__init__.py`: importarlo, añadirlo a `__all_single__` y a
    `REGISTRY_SINGLE`; si necesita la forma de la red o el espacio de Hilbert, añadirlo a
