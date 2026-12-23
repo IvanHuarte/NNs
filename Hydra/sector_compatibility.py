@@ -18,12 +18,16 @@ wrapper). Two rules:
     origin on a site (little_groups.py, Irrep.site_name).
 (b) Warm starts into a point-group projection. A stage with a point-group
     irrep that loads weights, from an earlier stage ("load") or from another
-    run (load_model, "stageX<i>" in stage0), must load them from a stage of the
-    same (q, z2): the wrapper then projects the trained state of that sector.
-    If the source had a point-group irrep, it must be the same. A warm start
-    without a point group may change (q, z2) (the siblings of a stride class
-    start from their representative), so that is only noted; dropping the
-    point-group projection of the source is warned.
+    run (load_model, "stageX<i>" in stage0), must load them from a stage whose
+    sector contains its own: the same (q, z2), or fewer conditions (no
+    momentum, or the same momentum only modulo a larger stride; no parity).
+    The wrappers then project the trained state onto the stage's sector, as in
+    a schedule that projects onto the point group first and adds the coset
+    and the spin flip later (noted). If the source had a point-group irrep, it
+    must be the same. A warm start without a point group may change (q, z2)
+    (the siblings of a stride class start from their representative), so that
+    is only noted; dropping the point-group projection of the source is
+    warned.
 (c) ContrastCap. Its anchor psi(Neel) must not vanish by symmetry in the sector
     of its stage, and bound "symmetric" needs the trivial sector: the rule of
     the wrapper itself (Symm/ContrastCap.sector_problem), checked here from
@@ -135,6 +139,34 @@ class StageSector:
 
     def same_translations_and_parity(self, other: StageSector) -> bool:
         return (self.translation_key, self.z2) == (other.translation_key, other.z2)
+
+    def lies_in(self, other: StageSector) -> bool:
+        """Whether this sector is inside `other`'s: every translation and parity
+        condition of `other` holds here (equal sectors lie in each other)."""
+        return self._translations_lie_in(other) and other.z2 in (None, self.z2)
+
+    def _translations_lie_in(self, other: StageSector) -> bool:
+        """Every translation `other` fixes (the multiples of its stride) is fixed
+        here with the same phase exp(2 pi i q . t / L)."""
+        if other.momentum is None:
+            return True
+        if self.momentum is None:
+            return False
+        if any(
+            s_other % s for s_other, s in zip(other.stride, self.stride, strict=True)
+        ):
+            return False  # other fixes a translation that this sector leaves free
+        return all(
+            (Fraction(q * s, L) - Fraction(q_other * s, L_other)).denominator == 1
+            for q, L, q_other, L_other, s in zip(
+                self.momentum,
+                self.lattice_size,
+                other.momentum,
+                other.lattice_size,
+                other.stride,
+                strict=True,
+            )
+        )
 
     def label(self) -> str:
         """Readable sector, e.g. 'q=(2, 2) z2=0 C4v:A1'."""
@@ -481,14 +513,14 @@ def _check_warm_start(destination, source, origin, report):
     where = f"{destination.stage}, load from {origin}"
     same = destination.same_translations_and_parity(source)
     if destination.point_irrep is not None:
-        if not same:
+        if not destination.lies_in(source):
             report.errors.append(
                 (
                     where,
                     f"the point-group projection {destination.label()} loads "
                     f"weights of {source.label()}: it must start from a state "
-                    "of its own (q, z2), which it then projects; load a stage "
-                    "or run of that sector",
+                    "of its own (q, z2), or of a sector that contains it, which "
+                    "it then projects; load a stage or run of such a sector",
                 )
             )
         elif source.point_irrep is not None and (
@@ -502,6 +534,11 @@ def _check_warm_start(destination, source, origin, report):
                     f"{source.label()}: a state projected onto one point irrep "
                     "has no component in another; keep the source's irrep",
                 )
+            )
+        elif not same:
+            report.notes.append(
+                f"{where}: {destination.label()} projects the state of the larger "
+                f"sector {source.label()}"
             )
         return
     if source.point_irrep is not None:

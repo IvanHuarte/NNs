@@ -270,6 +270,60 @@ def test_point_projection_of_another_parity():
     assert len(check_sector_compatibility(cfg, SIZE).errors) == 1
 
 
+def coset_stage(q, **extra):
+    """A stage with the coset (2, 2) of a 2x2-token backbone: exact momentum q."""
+    exact = stage(q, **extra)
+    exact["template"]["Sequivariant"]["coset"] = [2, 2]
+    return exact
+
+
+def test_point_projection_of_a_larger_sector_is_noted():
+    """C4v alone first (stride class of q, no Z2), then the coset and the spin
+    flip: the sector of stage1 lies in that of stage0, whose state it projects."""
+    cfg = config_nn(
+        stage((0, 0)),
+        coset_stage((0, 0), symm_wrapper={"Z2": {"on": True}}),
+        c4v="A1",
+        token=(2, 2),
+    )
+    report = check_sector_compatibility(cfg, SIZE)
+    assert (report.errors, report.warnings) == ([], [])
+    assert len(report.notes) == 1 and "larger sector" in report.notes[0]
+
+
+def test_parity_added_under_the_point_projection_is_noted():
+    """Exact momentum: C4v alone first, the spin flip from stage1 on."""
+    cfg = config_nn(
+        stage((0, 0)), stage((0, 0), symm_wrapper={"Z2": {"on": True}}), c4v="A1"
+    )
+    report = check_sector_compatibility(cfg, SIZE)
+    assert report.errors == [] and "larger sector" in report.notes[0]
+
+
+def test_point_projection_dropping_the_parity_of_its_source():
+    """The other way round: stage1 drops the Z2 of stage0, so its sector does not
+    lie in the source's."""
+    cfg = config_nn(
+        stage((0, 0)),
+        stage((0, 0), symm_wrapper={"Z2": {"on": False}}),
+        c4v="A1",
+        z2=0,
+    )
+    assert len(check_sector_compatibility(cfg, SIZE).errors) == 1
+
+
+def test_point_projection_outside_the_stride_class_of_its_source():
+    """An exact momentum that is not in the stride class of the source."""
+    cfg = config_nn(
+        stage((1, 0)),
+        coset_stage((0, 0), symm_wrapper={"C4v": {"on": True}}),
+        token=(2, 2),
+    )
+    report = check_sector_compatibility(cfg, SIZE)
+    assert len(report.errors) == 1
+    assert report.errors[0][0] == "stage1, load from stage0"
+
+
 def test_another_point_irrep():
     cfg = config_nn(
         stage((0, 0)), stage((0, 0), symm_wrapper={"C4v": {"irrep": "B1"}}), c4v="A1"

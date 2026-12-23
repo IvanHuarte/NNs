@@ -325,9 +325,12 @@ los errores a la vez (`IncompatibleSectorsError`):
   grupo pequeño del momento del stage (§4.4): se acepta en Γ y M y se rechaza en X. Con un
   backbone con stride y sin coset el momento sólo está fijado módulo L/s, y se comprueba así.
 * **(b) Arranques en caliente.** Un stage con irrep puntual que carga pesos (`load` de otro
-  stage, o `stageX<i>` de `load_model`) debe cargarlos de un stage con el mismo (q, z2), y con
-  la misma irrep puntual si el origen la tenía: el envoltorio proyecta entonces el estado ya
-  entrenado de ese sector. El sector de un run de `load_from` se lee de su `config_files/`:
+  stage, o `stageX<i>` de `load_model`) debe cargarlos de un stage cuyo sector contenga el
+  suyo: el mismo (q, z2), o menos condiciones (sin momento, o el mismo momento sólo módulo un
+  stride mayor; sin paridad), y con la misma irrep puntual si el origen la tenía. Los
+  envoltorios proyectan entonces el estado ya entrenado sobre el sector del stage; así se
+  puede proyectar primero sobre el grupo puntual y añadir el coset y el spin flip después (se
+  anota). El sector de un run de `load_from` se lee de su `config_files/`:
   el stage del camino `_best.orbax/<modo>/stage<k>`, el del mejor estado del JSON de
   resultados o el último; de un checkpoint, sólo si todos los stages de ese run tienen el
   mismo sector (si no se puede leer, aviso). Sin grupo puntual, cambiar (q, z2) en un
