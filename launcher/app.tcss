@@ -1,0 +1,78 @@
+#summary { dock: bottom; height: auto; max-height: 3; padding: 0 1; background: $panel; color: $text; margin-bottom: 1; }
+TabPane { padding: 0; }
+ConfigPane { padding: 0 1; }
+
+.section { text-style: bold; color: $accent; margin-top: 1; }
+.subsection { text-style: bold; margin-top: 1; }
+.note { color: $text-muted; margin-bottom: 1; }
+#formula { margin: 0 0 0 24; color: $success; }
+#results-folder { color: $text-muted; margin-left: 24; }
+
+.field { height: 1; margin-bottom: 1; }
+.field-label { width: 24; padding: 0 1 0 0; }
+.field-help { width: 1fr; height: 1; padding: 0 0 0 1; color: $text-muted; }
+.field Input { width: 44; background: $boost; }
+.field Input:focus { background: $primary 40%; }
+.field Select { width: 44; }
+.field SelectCurrent { background: $boost; }
+.field Switch { border: none; height: 1; padding: 0; }
+.field Switch:focus { border: none; background: $primary 40%; }
+.field.-invalid Input { background: $error 60%; }
+
+.small { min-width: 5; width: auto; height: 1; border: none; margin: 0 1 0 0; padding: 0 1; }
+.small:focus { border: none; text-style: bold reverse; }
+.small:hover { border: none; }
+.small.-active { border: none; }
+.toolbar { height: auto; margin-bottom: 1; }
+.long-label .field-label { width: 38; }
+#properties .field-label { width: 20; }
+#properties .field Input, #properties .field Select { width: 28; }
+.with-button { height: 2; }
+.with-button FieldRow { width: 1fr; }
+.preset { height: 2; }
+.preset Button { width: 44; content-align: left middle; text-align: left; }
+
+.period { height: 2; }
+.period .field { width: 1fr; }
+.period .field-label { width: 12; }
+.period .field-help { display: none; }
+.period .field Input { width: 1fr; }
+
+.step { height: auto; border: round $primary; margin-bottom: 1; padding: 0 1; }
+.step-name { width: 1fr; text-style: bold; }
+.step .field Input { width: 1fr; }
+
+#evolution { width: 34; }
+#evolution-name { width: 36; }
+#stage { width: 20; }
+#builder { height: 24; margin-bottom: 1; }
+#tree-side { width: 50; }
+#template { height: 1fr; border: round $primary; }
+#properties { border: round $primary; padding: 0 1; }
+SymmetryWrappers { height: auto; }
+SymmetryWrappers Select#new-wrapper { width: 44; }
+
+#run-form { width: 1fr; }
+#run-form .field Input, #run-form .field Select { width: 30; }
+#run-side { width: 1fr; padding: 0 1; }
+#run-side Button { min-width: 11; }
+#command-box { height: 9; border: round $primary; padding: 0 1; }
+#log { height: 1fr; border: round $primary; }
+
+/* A phone: one column, no help texts */
+.-narrow .field-help { display: none; }
+.-narrow .field-label, .-narrow .long-label .field-label { width: 16; }
+.-narrow .field Input, .-narrow .field Select { width: 1fr; }
+.-narrow #builder { layout: vertical; height: auto; }
+.-narrow #tree-side { width: 1fr; height: 20; }
+.-narrow #properties { height: 20; }
+.-narrow #results-folder { margin-left: 0; }
+.-narrow #properties .field Input, .-narrow #properties .field Select { width: 1fr; }
+.-narrow #run-form .field Input, .-narrow #run-form .field Select { width: 1fr; }
+.-narrow #evolution-bar { layout: vertical; }
+.-narrow RunPane { layout: vertical; }
+.-narrow #command-box { height: 5; }
+
+ModalScreen { align: center middle; }
+.dialog { width: 90%; max-width: 110; height: 80%; border: thick $primary; background: $surface; padding: 1 2; }
+.dialog VerticalScroll, .dialog DirectoryTree { height: 1fr; }

@@ -14,5 +14,6 @@ cuánticos neuronales.
 9. [Clusters y campañas](09_cluster_y_campanas.md): `pile`, generador, estrategia
 10. [Entorno, desarrollo y tests](10_desarrollo_y_tests.md)
 11. [Problemas conocidos](11_problemas_conocidos.md)
+12. [Lanzador en la terminal](12_lanzador_tui.md): configurar, validar y lanzar con ventanas
 
 Estado del manual: 9 de noviembre de 2026 (paquete `Hydra`, antes `NN_module`).

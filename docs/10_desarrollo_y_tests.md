@@ -98,6 +98,8 @@ defecto (`pyproject.toml`); se ejecutan con `-m slow` o `-m gpu`.
 | `test_sampler` | Resolución del bloque del sampler, reglas, estados iniciales |
 | `test_statistics` | Calibración de las barras de error de NetKet con réplicas frente a ⟨H⟩ exacto (4x4): ~68 % dentro de 1σ y ~95 % dentro de 2σ con muestras autocorrelacionadas |
 | `test_validate_configs` | `validate_configs.py`: todos los errores a la vez, sólo las entradas seleccionadas, montaje en seco con dos stages, claves conocidas al día con la fábrica de callbacks, sectores de simetría |
+| `test_launcher` | Lanzador (capítulo 12): plantilla, schedule, barridos, ficheros, comando de `pile` de cada máquina, montaje en seco y envío con un `pile` simulado; las ventanas, sólo con Textual |
+| `test_run_pipeline.py` | `run_pipeline.py`: runs del trabajo, comandos de cada paso, pasos mal escritos y códigos de salida |
 | `test_schedule` | Códigos de submódulo, modos, diag_shift por eon |
 
 ## 10.4 Convenciones

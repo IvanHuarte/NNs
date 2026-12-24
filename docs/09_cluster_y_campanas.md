@@ -13,6 +13,9 @@ Rutas raíz: garmonegro `/home/ihuarte/Escritorio/Ivan/NNs/`; CESGA
 
 ## 9.2 Lanzar trabajos con `pile`
 
+El lanzador (`./hydra_tui.py`, capítulo 12) prepara los JSON, los valida y escribe este
+comando para cada máquina.
+
 `pile` envía un trabajo de Slurm que ejecuta un script del repositorio con sus configs:
 
 ```bash
