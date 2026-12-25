@@ -1,13 +1,26 @@
 """Window 1, tab 2: the network of each stage, built module by module."""
 
 from textual import on
-from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.widgets import Button, Collapsible, Input, Label, Select, Static, Tree
+from textual.binding import Binding
+from textual.containers import Horizontal, Vertical
+from textual.screen import ModalScreen
+from textual.widgets import (
+    Button,
+    Collapsible,
+    Input,
+    Label,
+    OptionList,
+    Select,
+    Static,
+    Tree,
+)
+from textual.widgets.option_list import Option
 
 from . import architecture as arch
 from .config_panes import ConfigPane
 from .experiment import ExperimentError
 from .fields import Entry, FieldRow, module_rows
+from .navigation import Choice, EdgeTree, Form, TextBox, enter, recompose_in_place
 
 KIND_NAMES = {"flux": "flujo", "single": "módulo"}
 STAGE_OPTIONS = {
@@ -18,8 +31,83 @@ STAGE_OPTIONS = {
 }
 
 
-class NodeProperties(VerticalScroll):
+class ModuleScreen(ModalScreen):
+    """The name of a module chosen in a list that is filtered by typing, or None."""
+
+    BINDINGS = [
+        Binding("escape", "dismiss(None)", "Cancelar"),
+        Binding("up", "highlight('up')", show=False),
+        Binding("down", "highlight('down')", show=False),
+    ]
+
+    def __init__(self, title, modules):
+        super().__init__()
+        self._title, self._modules = title, modules  # (text, name) pairs
+
+    def compose(self):
+        with Vertical(classes="dialog"):
+            yield Label(self._title, classes="section")
+            yield Input(placeholder="escribe para filtrar", id="filter")
+            names = OptionList(id="modules")
+            names.can_focus = False  # the box keeps the focus: type, arrows, Enter
+            yield names
+            yield Button("Cancelar", id="cancel")
+
+    def on_mount(self):
+        self._show("")
+
+    def _show(self, text):
+        names = self.query_one(OptionList)
+        names.clear_options()
+        text = text.lower()
+        found = [pair for pair in self._modules if text in pair[0].lower()]
+        found.sort(key=lambda pair: not pair[1].lower().startswith(text))
+        names.add_options(Option(shown, id=name) for shown, name in found)
+        names.action_first()
+
+    @on(Input.Changed)
+    def _filter(self, event):
+        self._show(event.value.strip())
+
+    def action_highlight(self, direction):
+        getattr(self.query_one(OptionList), f"action_cursor_{direction}")()
+
+    @on(Input.Submitted)
+    def _accept(self):
+        self.query_one(OptionList).action_select()
+
+    @on(OptionList.OptionSelected)
+    def _selected(self, event):
+        self.dismiss(event.option_id)
+
+    @on(Button.Pressed, "#cancel")
+    def _cancel(self):
+        self.dismiss(None)
+
+
+class TemplateTree(EdgeTree, Tree):
+    """The template; Enter goes to the options of the module under the cursor."""
+
+    BINDINGS = [
+        Binding("a", "pane('add_module')", "Añadir"),
+        Binding("s", "pane('replace_module')", "Sustituir"),
+        Binding("delete", "pane('remove_module')", "Borrar"),
+        Binding("shift+up", "pane('module_up')", "Subir"),
+        Binding("shift+down", "pane('module_down')", "Bajar"),
+    ]
+
+    def action_pane(self, name):
+        pane = next(w for w in self.ancestors if isinstance(w, ArchitecturePane))
+        getattr(pane, f"action_{name}")()
+
+    def action_select_cursor(self):
+        enter(self.screen.query_one(NodeProperties))
+
+
+class NodeProperties(Form):
     """The options of the selected module."""
+
+    PARENT = "#template"  # where Escape goes back to
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -52,6 +140,9 @@ class NodeProperties(VerticalScroll):
 class SymmetryWrappers(Vertical):
     """config3 symm_wrapper; the first active one is the outermost."""
 
+    async def recompose(self):
+        await recompose_in_place(self, super().recompose)
+
     def compose(self):
         wrappers = self.app.experiment.nn["symm_wrapper"]
         yield Static("El primero activo es el más externo.", classes="note")
@@ -65,7 +156,7 @@ class SymmetryWrappers(Vertical):
                 yield from module_rows(options, self.app.catalog.fields(name))
         missing = [n for n in self.app.catalog.names("symm") if n not in wrappers]
         if missing:
-            yield Select(
+            yield Choice(
                 [(name, name) for name in missing],
                 prompt="añadir envoltorio",
                 id="new-wrapper",
@@ -119,21 +210,21 @@ class ArchitecturePane(ConfigPane):
     def compose(self):
         experiment = self.experiment
         with Horizontal(id="evolution-bar", classes="toolbar"):
-            yield Select(
+            yield Choice(
                 [(name, name) for name in experiment.evolutions],
                 value=experiment.selection,
                 allow_blank=False,
                 id="evolution",
                 compact=True,
             )
-            yield Input(
+            yield TextBox(
                 placeholder="copiar con otro nombre (Intro)",
                 id="evolution-name",
                 compact=True,
             )
             yield Button("Nombre según el sector", id="convention", classes="small")
         with Horizontal(classes="toolbar"):
-            yield Select(
+            yield Choice(
                 [(stage, stage) for stage in experiment.evolution],
                 value=self.stage,
                 allow_blank=False,
@@ -145,12 +236,6 @@ class ArchitecturePane(ConfigPane):
         with Horizontal(id="builder"):
             with Vertical(id="tree-side"):
                 yield self._tree()
-                yield Select(
-                    self._palette(),
-                    prompt="módulo (escribe para buscar)",
-                    id="palette",
-                    compact=True,
-                )
                 with Horizontal(classes="toolbar"):
                     yield Button("Añadir", id="add", variant="success", classes="small")
                     yield Button("Sustituir", id="replace", classes="small")
@@ -182,7 +267,7 @@ class ArchitecturePane(ConfigPane):
         await super().recompose()
         self._show_selected()
 
-    def _palette(self):
+    def _module_names(self):
         return [
             (f"{name}  ({text})", name)
             for kind, text in KIND_NAMES.items()
@@ -190,7 +275,7 @@ class ArchitecturePane(ConfigPane):
         ]
 
     def _tree(self, selected=None):
-        tree = Tree("log ψ", id="template")
+        tree = TemplateTree("log ψ", id="template")
         tree.show_root = False
         self._fill(tree, selected or (arch.root_key(self.template),))
         return tree
@@ -224,12 +309,6 @@ class ArchitecturePane(ConfigPane):
 
     # ------------------------------------------------------------- modules
 
-    def _chosen_module(self):
-        name = self.query_one("#palette", Select).value
-        if name is Select.NULL:
-            raise arch.TemplateError("elige antes un módulo en la lista")
-        return name
-
     def _edit(self, change):
         """Apply change() -> path to select; a refused change is only reported."""
         try:
@@ -239,10 +318,19 @@ class ArchitecturePane(ConfigPane):
             return
         self._redraw(selected)
 
+    def _choose(self, title, change):
+        """Ask for a module in a list and apply change(name) -> path to select."""
+
+        def chosen(name):
+            if name is not None:
+                self._edit(lambda: change(name))
+
+        self.app.push_screen(ModuleScreen(title, self._module_names()), chosen)
+
     @on(Button.Pressed, "#add")
-    def _add(self):
-        def change():
-            name, target = self._chosen_module(), self._selected
+    def action_add_module(self):
+        def change(name):
+            target = self._selected
             is_leaf = target and arch.class_name(target[-1]) not in self.catalog.names(
                 "flux"
             )
@@ -253,31 +341,31 @@ class ArchitecturePane(ConfigPane):
             arch.add_module(self.template, target, name, self.catalog)
             return target or (name,)
 
-        self._edit(change)
+        self._choose("Añadir un módulo", change)
 
     @on(Button.Pressed, "#replace")
-    def _replace(self):
-        def change():
-            name = self._chosen_module()
-            if not self._selected:
-                raise arch.TemplateError("elige en el árbol el módulo que cambias")
-            return arch.replace_module(
+    def action_replace_module(self):
+        if not self._selected:
+            self.app.notify("elige en el árbol el módulo que cambias")
+            return
+        self._choose(
+            f"Sustituir {self._selected[-1]}",
+            lambda name: arch.replace_module(
                 self.template, self._selected, name, self.catalog
-            )
-
-        self._edit(change)
+            ),
+        )
 
     @on(Button.Pressed, "#remove")
-    def _remove(self):
+    def action_remove_module(self):
         if self._selected:
             self._edit(lambda: arch.remove_module(self.template, self._selected))
 
     @on(Button.Pressed, "#up")
-    def _up(self):
+    def action_module_up(self):
         self._move(-1)
 
     @on(Button.Pressed, "#down")
-    def _down(self):
+    def action_module_down(self):
         self._move(1)
 
     def _move(self, step):
@@ -304,7 +392,10 @@ class ArchitecturePane(ConfigPane):
 
     @on(Input.Submitted, "#evolution-name")
     def _name_submitted(self, event):
-        self._rename(event.value.strip())
+        if event.value.strip():
+            self._rename(event.value.strip())
+        else:
+            self.app.action_move_focus("right")
 
     @on(Button.Pressed, "#convention")
     def _name_by_convention(self):

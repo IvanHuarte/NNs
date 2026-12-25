@@ -1,13 +1,14 @@
 """Window 2 (post-processing) and window 3 (run)."""
 
 from textual import on
-from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.widgets import Button, Label, RichLog, Static
+from textual.containers import Horizontal, Vertical
+from textual.widgets import Button, Label, Static
 
 from .config_panes import ConfigPane
 from .fields import ARGUMENTS, TEXT, Entry, FieldRow
 from .hosts import HOSTS, adapt_to_host, pin_node_line
 from .launch import pile_line
+from .navigation import LogView, TextScroll
 from .postprocess import PRESETS
 
 
@@ -161,14 +162,14 @@ class RunPane(Horizontal):
         yield RunSettingsForm(id="run-form")
         with Vertical(id="run-side"):
             yield Label("Comando", classes="section")
-            with VerticalScroll(id="command-box"):
+            with TextScroll(id="command-box"):
                 yield Static(id="command", markup=False)
             with Horizontal(classes="toolbar"):
                 yield Button("Guardar", id="save")
                 yield Button("Validar", id="validate")
                 yield Button("▶ RUN", id="run", variant="success")
                 yield Button("Parar", id="stop", disabled=True)
-            yield RichLog(id="log", wrap=True, max_lines=5000)
+            yield LogView(id="log", wrap=True, max_lines=5000)
 
     def rebuild(self):
         self.query_one(RunSettingsForm).rebuild()

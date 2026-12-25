@@ -1,11 +1,12 @@
 """Window 1, configuration: every tab except the architecture."""
 
 from textual import on
-from textual.containers import Horizontal, VerticalScroll
+from textual.containers import Horizontal
 from textual.widgets import Button, Label, Static
 
 from . import schedule as periods
 from .fields import CODES, RATES, Entry, FieldRow, NewOption, dict_rows
+from .navigation import Form
 from .sweeps import SWEEP_SUFFIX, toggle_sweep
 
 MODEL_FORMULAS = {
@@ -19,7 +20,7 @@ MODEL_FORMULAS = {
 NEW_PARAMETER = {"fields": [0.0, 0.0, 0.0], "ops": [["X", "Z"], ["ZZ"]]}
 
 
-class ConfigPane(VerticalScroll):
+class ConfigPane(Form):
     """A tab that is drawn again from the experiment when its structure changes."""
 
     @property

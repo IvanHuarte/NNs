@@ -8,6 +8,7 @@ from textual.containers import Horizontal
 from textual.message import Message
 from textual.widgets import Input, Label, Select, Switch
 
+from .navigation import Choice, TextBox
 from .values import ValueTextError, format_value, parse_value
 
 
@@ -98,7 +99,7 @@ class FieldRow(Horizontal):
         elif entry.choices:
             yield self._select()
         else:
-            yield Input(self._text(), placeholder=self._placeholder(), compact=True)
+            yield TextBox(self._text(), placeholder=self._placeholder(), compact=True)
         yield Label(entry.help, classes="field-help", markup=False)
 
     def _select(self):
@@ -107,7 +108,7 @@ class FieldRow(Horizontal):
         if entry.is_set and entry.value is not None and entry.value not in choices:
             choices.append(entry.value)  # written by hand: shown, the validator decides
         is_chosen = entry.is_set and entry.value is not None
-        return Select(
+        return Choice(
             [(entry.names.get(choice, str(choice)), choice) for choice in choices],
             value=entry.value if is_chosen else Select.NULL,
             allow_blank=entry.is_optional or not is_chosen,
@@ -155,6 +156,13 @@ class FieldRow(Horizontal):
             self.tooltip = str(exc)
             return
         self._store(value)
+
+    @on(Input.Submitted)
+    def _entered(self, event):
+        """Enter: go on to the next field, unless this one has to be corrected."""
+        event.stop()
+        if not self.has_class("-invalid"):
+            self.app.action_move_focus("down")
 
     def _store(self, value):
         self.entry.container[self.entry.key] = value
@@ -211,7 +219,7 @@ class NewOption(Horizontal):
 
     def compose(self):
         yield Label("+ opción", classes="field-label")
-        yield Input(placeholder="nombre = valor (Intro)", compact=True)
+        yield TextBox(placeholder="nombre = valor (Intro)", compact=True)
         yield Label(self._known, classes="field-help", markup=False)
 
     @on(Input.Submitted)

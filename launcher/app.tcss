@@ -75,4 +75,7 @@ SymmetryWrappers Select#new-wrapper { width: 44; }
 
 ModalScreen { align: center middle; }
 .dialog { width: 90%; max-width: 110; height: 80%; border: thick $primary; background: $surface; padding: 1 2; }
-.dialog VerticalScroll, .dialog DirectoryTree { height: 1fr; }
+.dialog VerticalScroll, .dialog DirectoryTree, .dialog OptionList { height: 1fr; }
+
+/* Where the keyboard is */
+#template:focus, #log:focus, #command-box:focus { border: round $accent; }

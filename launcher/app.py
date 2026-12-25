@@ -6,7 +6,7 @@ import os
 from rich.text import Text
 from textual import on, work
 from textual.app import App
-from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.widgets import (
     Button,
@@ -34,6 +34,15 @@ from .experiment import Experiment, ExperimentError
 from .fields import FieldRow
 from .hosts import HOSTS
 from .job_panes import PostprocessPane, RunPane
+from .navigation import (
+    ARROWS,
+    LEVEL_KEYS,
+    EdgeTree,
+    Navigation,
+    TextBox,
+    TextScroll,
+    enter,
+)
 from .schedule import total_epochs
 from .sweeps import n_sweep_points
 
@@ -56,7 +65,8 @@ ERROR, WARNING, GOOD = "bold red", "yellow", "bold green"
 class ConfirmScreen(ModalScreen):
     """A question; True if accepted."""
 
-    BINDINGS = [("escape", "dismiss(False)", "Cancelar")]
+    AUTO_FOCUS = "#cancel"  # an Enter too many launches or overwrites nothing
+    BINDINGS = [("escape", "dismiss(False)", "Cancelar"), *ARROWS]
 
     def __init__(self, title, text, accept):
         super().__init__()
@@ -65,7 +75,7 @@ class ConfirmScreen(ModalScreen):
     def compose(self):
         with Vertical(classes="dialog"):
             yield Label(self._title, classes="section")
-            with VerticalScroll():
+            with TextScroll():
                 yield Static(self._text, markup=False)
             with Horizontal(classes="toolbar"):
                 yield Button("Cancelar", id="cancel")
@@ -76,7 +86,7 @@ class ConfirmScreen(ModalScreen):
         self.dismiss(event.button.id == "accept")
 
 
-class Folders(DirectoryTree):
+class Folders(EdgeTree, DirectoryTree):
     def filter_paths(self, paths):
         return [p for p in paths if p.is_dir() and not p.name.startswith((".", "__"))]
 
@@ -84,7 +94,7 @@ class Folders(DirectoryTree):
 class OpenScreen(ModalScreen):
     """The folder of a simulation to start from, or None."""
 
-    BINDINGS = [("escape", "dismiss(None)", "Cancelar")]
+    BINDINGS = [("escape", "dismiss(None)", "Cancelar"), *ARROWS]
 
     def __init__(self, repo):
         super().__init__()
@@ -98,7 +108,7 @@ class OpenScreen(ModalScreen):
                 "(UUID_...) o pile/<JobId>.",
                 classes="note",
             )
-            yield Input(self._repo, id="folder")
+            yield TextBox(self._repo, id="folder")
             yield Folders(self._repo)
             with Horizontal(classes="toolbar"):
                 yield Button("Cancelar", id="cancel")
@@ -118,11 +128,12 @@ class OpenScreen(ModalScreen):
         self.dismiss(None)
 
 
-class LauncherApp(App):
+class LauncherApp(Navigation, App):
     TITLE = "Hydra · lanzador de simulaciones"
     CSS_PATH = "app.tcss"
     HORIZONTAL_BREAKPOINTS = [(0, "-narrow"), (100, "-wide")]
     BINDINGS = [
+        *LEVEL_KEYS,
         ("f1", "window('configuration')", "Configuración"),
         ("f2", "window('postprocess')", "Postprocesado"),
         ("f3", "window('run')", "Run"),
@@ -163,6 +174,11 @@ class LauncherApp(App):
     def action_window(self, name):
         window = "run-window" if name == "run" else name
         self.query_one("#windows", TabbedContent).active = window
+        self.call_after_refresh(self._focus_window)
+
+    def _focus_window(self):
+        """Put the focus in the window just shown, as Enter in its bar does."""
+        enter(self.query_one("#windows", TabbedContent).active_pane)
 
     def rebuild_panes(self):
         """Draw every window again from the experiment."""
@@ -239,7 +255,10 @@ class LauncherApp(App):
         if any(w.group == "job" and not w.is_finished for w in self.workers):
             self.notify("ya hay una validación o un lanzamiento en marcha")
             return
-        self.action_window("run")
+        windows = self.query_one("#windows", TabbedContent)
+        if windows.active != "run-window":
+            windows.active = "run-window"
+            self.call_after_refresh(self.query_one("#log").focus)
         self._job(goal)
 
     @work(group="job")

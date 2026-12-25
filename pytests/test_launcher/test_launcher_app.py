@@ -1,48 +1,24 @@
 """
-The windows of the launcher, driven with the keyboard-free Pilot of Textual.
+The windows of the launcher, driven with the Pilot of Textual.
 The .venv of the simulations has no Textual (docs/12_lanzador_tui.md says how to
 run these); without it they are skipped.
 """
 
-import asyncio
 import json
 
 import pytest
 
 pytest.importorskip("textual")
 
+from driving import drive, row, settle  # noqa: E402
 from textual.widgets import Button, Input, Select, Static, Switch  # noqa: E402
 
 from launcher import launch  # noqa: E402
-from launcher.app import ConfirmScreen, LauncherApp  # noqa: E402
+from launcher.app import ConfirmScreen  # noqa: E402
 from launcher.architecture_pane import ArchitecturePane, NodeProperties  # noqa: E402
 from launcher.config_panes import HamiltonianPane, TrainingPane  # noqa: E402
-from launcher.fields import FieldRow, NewOption  # noqa: E402
+from launcher.fields import NewOption  # noqa: E402
 from launcher.job_panes import PostprocessPane, RunPane, RunSettingsForm  # noqa: E402
-
-
-def drive(repo, catalog, scenario, size=(140, 50)):
-    """Run scenario(app, pilot) on a fresh launcher."""
-
-    async def session():
-        app = LauncherApp(repo, catalog, launch.find_python(repo))
-        async with app.run_test(size=size) as pilot:
-            await pilot.pause()
-            await scenario(app, pilot)
-
-    asyncio.run(session())
-
-
-def row(parent, label):
-    """The row of parent with this label."""
-    rows = [r for r in parent.query(FieldRow) if label in (r.entry.label, r.entry.key)]
-    assert len(rows) == 1, f"{label}: {len(rows)} rows"
-    return rows[0]
-
-
-async def settle(pilot):
-    for _ in range(3):
-        await pilot.pause()
 
 
 async def type_in(pilot, field, text):
@@ -113,12 +89,14 @@ def test_build_a_network(repo, catalog):
         app.query_one("#configuration-tabs").active = "architecture"
         await settle(pilot)
         pane = app.query_one(ArchitecturePane)
-        palette = pane.query_one("#palette", Select)
         await press(pilot, pane, "#remove")  # the root
         assert pane.template == {}
         for module in ("Sequivariant", "ViT2D", "OutputHead"):
-            palette.value = module
             await press(pilot, pane, "#add")
+            app.screen.query_one("#filter", Input).value = module
+            await settle(pilot)
+            await pilot.press("enter")
+            await settle(pilot)
         assert pane.template == {
             "Sequivariant": {"ViT2D": {}, "OutputHead": {}, "irrep": [0, 0]}
         }
