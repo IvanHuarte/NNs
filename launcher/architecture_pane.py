@@ -20,15 +20,33 @@ from . import architecture as arch
 from .config_panes import ConfigPane
 from .experiment import ExperimentError
 from .fields import Entry, FieldRow, module_rows
-from .navigation import Choice, EdgeTree, Form, TextBox, enter, recompose_in_place
+from .help import explain_module
+from .help_screen import explanation_text
+from .navigation import (
+    Choice,
+    EdgeTree,
+    Form,
+    PushButton,
+    TextBox,
+    enter,
+    recompose_in_place,
+)
 
 KIND_NAMES = {"flux": "flujo", "single": "módulo"}
 STAGE_OPTIONS = {
-    "save_params": "guardar sus parámetros para etapas posteriores",
     "load": '[["stage0", "A", "A"]]; [] = aleatorio; stageX0 = primer origen',
     "change_attr": '{"CvT3": {"norm": "pre"}}; no se aplica en stage0',
     "symm_wrapper": '{"Z2": {"trivial_Z2": false}}; solo desde stage1',
 }
+
+
+class ModuleList(OptionList):
+    """The modules; a click shows what one is, without choosing it."""
+
+    def _on_click(self, event):
+        event.prevent_default()
+        if (option := event.style.meta.get("option")) is not None:
+            self.highlighted = option
 
 
 class ModuleScreen(ModalScreen):
@@ -36,6 +54,7 @@ class ModuleScreen(ModalScreen):
 
     BINDINGS = [
         Binding("escape", "dismiss(None)", "Cancelar"),
+        Binding("f4", "app.explain", "¿Qué es?"),
         Binding("up", "highlight('up')", show=False),
         Binding("down", "highlight('down')", show=False),
     ]
@@ -48,10 +67,13 @@ class ModuleScreen(ModalScreen):
         with Vertical(classes="dialog"):
             yield Label(self._title, classes="section")
             yield Input(placeholder="escribe para filtrar", id="filter")
-            names = OptionList(id="modules")
+            names = ModuleList(id="modules")
             names.can_focus = False  # the box keeps the focus: type, arrows, Enter
             yield names
-            yield Button("Cancelar", id="cancel")
+            yield Static(id="module-help")
+            with Horizontal(classes="toolbar"):
+                yield PushButton("Cancelar", id="cancel")
+                yield PushButton("Elegir", id="accept", variant="success")
 
     def on_mount(self):
         self._show("")
@@ -72,7 +94,13 @@ class ModuleScreen(ModalScreen):
     def action_highlight(self, direction):
         getattr(self.query_one(OptionList), f"action_cursor_{direction}")()
 
+    @on(OptionList.OptionHighlighted)
+    def _explain(self, event):
+        text = explanation_text(explain_module(event.option_id))
+        self.query_one("#module-help", Static).update(text)
+
     @on(Input.Submitted)
+    @on(Button.Pressed, "#accept")
     def _accept(self):
         self.query_one(OptionList).action_select()
 
@@ -89,6 +117,7 @@ class TemplateTree(EdgeTree, Tree):
     """The template; Enter goes to the options of the module under the cursor."""
 
     BINDINGS = [
+        Binding("enter", "open_module", show=False),
         Binding("a", "pane('add_module')", "Añadir"),
         Binding("s", "pane('replace_module')", "Sustituir"),
         Binding("delete", "pane('remove_module')", "Borrar"),
@@ -100,7 +129,7 @@ class TemplateTree(EdgeTree, Tree):
         pane = next(w for w in self.ancestors if isinstance(w, ArchitecturePane))
         getattr(pane, f"action_{name}")()
 
-    def action_select_cursor(self):
+    def action_open_module(self):
         enter(self.screen.query_one(NodeProperties))
 
 
@@ -134,7 +163,7 @@ class NodeProperties(Form):
                 f"storage de config3: vale para todos los {name} de la red",
                 classes="note",
             )
-        yield from module_rows(container, catalog.fields(name))
+        yield from module_rows(name, container, catalog.fields(name))
 
 
 class SymmetryWrappers(Vertical):
@@ -148,12 +177,16 @@ class SymmetryWrappers(Vertical):
         yield Static("El primero activo es el más externo.", classes="note")
         for name, options in wrappers.items():
             with Horizontal(classes="with-button"):
-                yield FieldRow(Entry(options, "on", name, is_bool=True, default=False))
-                button = Button("↑", classes="wrapper-up small")
+                yield FieldRow(
+                    Entry(options, "on", name, is_bool=True, default=False, topic=name)
+                )
+                button = PushButton("↑", classes="wrapper-up small")
                 button.wrapper = name
                 yield button
             if options.get("on"):
-                yield from module_rows(options, self.app.catalog.fields(name))
+                with Vertical(classes="wrapper-options"):
+                    fields = self.app.catalog.fields(name)
+                    yield from module_rows(name, options, fields)
         missing = [n for n in self.app.catalog.names("symm") if n not in wrappers]
         if missing:
             yield Choice(
@@ -222,7 +255,7 @@ class ArchitecturePane(ConfigPane):
                 id="evolution-name",
                 compact=True,
             )
-            yield Button("Nombre según el sector", id="convention", classes="small")
+            yield PushButton("Nombre según el sector", id="convention", classes="small")
         with Horizontal(classes="toolbar"):
             yield Choice(
                 [(stage, stage) for stage in experiment.evolution],
@@ -231,32 +264,32 @@ class ArchitecturePane(ConfigPane):
                 id="stage",
                 compact=True,
             )
-            yield Button("+ etapa", id="add-stage", classes="small")
-            yield Button("− última", id="remove-stage", classes="small")
+            yield PushButton("+ etapa", id="add-stage", classes="small")
+            yield PushButton("− última", id="remove-stage", classes="small")
         with Horizontal(id="builder"):
             with Vertical(id="tree-side"):
                 yield self._tree()
                 with Horizontal(classes="toolbar"):
-                    yield Button("Añadir", id="add", variant="success", classes="small")
-                    yield Button("Sustituir", id="replace", classes="small")
-                    yield Button("Borrar", id="remove", classes="small")
-                    yield Button("↑", id="up", classes="small")
-                    yield Button("↓", id="down", classes="small")
+                    yield PushButton(
+                        "Añadir", id="add", variant="success", classes="small"
+                    )
+                    yield PushButton("Sustituir", id="replace", classes="small")
+                    yield PushButton("Borrar", id="remove", classes="small")
+                    yield PushButton("↑", id="up", classes="small")
+                    yield PushButton("↓", id="down", classes="small")
             yield NodeProperties(id="properties")
-        with Collapsible(title="Simetrías (config3)", collapsed=False):
+        with Collapsible(title="Simetrías (config3)", collapsed=False, id="symmetries"):
             yield SymmetryWrappers()
-        with Collapsible(title=f"Opciones de {self.stage}"):
+        with Collapsible(title=f"Opciones de {self.stage}", id="stage-options"):
             stage = experiment.evolution[self.stage]
             for key, help_text in STAGE_OPTIONS.items():
-                is_bool = key == "save_params"
                 yield FieldRow(
                     Entry(
                         stage,
                         key,
                         help=help_text,
-                        default=False if is_bool else None,
-                        is_bool=is_bool,
-                        is_optional=not is_bool,
+                        is_optional=True,
+                        topic=f"stage.{key}",
                     )
                 )
 
@@ -277,6 +310,7 @@ class ArchitecturePane(ConfigPane):
     def _tree(self, selected=None):
         tree = TemplateTree("log ψ", id="template")
         tree.show_root = False
+        tree.auto_expand = False  # a click only moves the cursor
         self._fill(tree, selected or (arch.root_key(self.template),))
         return tree
 

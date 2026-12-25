@@ -6,7 +6,7 @@ from textual.widgets import Button, Label, Static
 
 from . import schedule as periods
 from .fields import CODES, RATES, Entry, FieldRow, NewOption, dict_rows
-from .navigation import Form
+from .navigation import Form, PushButton
 from .sweeps import SWEEP_SUFFIX, toggle_sweep
 
 MODEL_FORMULAS = {
@@ -48,7 +48,11 @@ class HamiltonianPane(ConfigPane):
         yield Label("Modelo", classes="section")
         yield FieldRow(
             Entry(
-                model, "selection", label="modelo", choices=tuple(self.catalog.models)
+                model,
+                "selection",
+                label="modelo",
+                choices=tuple(self.catalog.models),
+                topic="CM.selection",
             )
         )
         yield Static(MODEL_FORMULAS.get(selection, ""), id="formula", markup=False)
@@ -62,6 +66,7 @@ class HamiltonianPane(ConfigPane):
                 label="combinar barridos",
                 choices=("for", "zip"),
                 help="for: todas las combinaciones; zip: elemento a elemento",
+                topic="sweep.mode",
             )
         )
         yield Label("Red", classes="section")
@@ -69,7 +74,12 @@ class HamiltonianPane(ConfigPane):
         lattice = cm["kwargs_lattice"]
         yield FieldRow(
             Entry(
-                lattice, "bc", "contorno", choices=("periodic", "open"), default="open"
+                lattice,
+                "bc",
+                "contorno",
+                choices=("periodic", "open"),
+                default="open",
+                topic="lattice.bc",
             )
         )
         yield FieldRow(
@@ -79,6 +89,7 @@ class HamiltonianPane(ConfigPane):
                 "orden de los sitios",
                 choices=("default_1", "default_2", "snake_1", "snake_2"),
                 help="default_2 con redes equivariantes",
+                topic="lattice.order",
             )
         )
         yield Label("Espacio de Hilbert y unidades", classes="section")
@@ -98,8 +109,10 @@ class HamiltonianPane(ConfigPane):
         name = key.removesuffix(SWEEP_SUFFIX)
         help_text = "lista de valores: un punto por cada uno" if is_sweep else ""
         with Horizontal(classes="with-button"):
-            yield FieldRow(Entry(block, key, label=name, help=help_text))
-            button = Button("Fijar" if is_sweep else "Barrer", classes="sweep small")
+            yield FieldRow(Entry(block, key, label=name, help=help_text, topic=name))
+            button = PushButton(
+                "Fijar" if is_sweep else "Barrer", classes="sweep small"
+            )
             button.parameter = key
             yield button
 
@@ -134,6 +147,7 @@ class SamplerPane(ConfigPane):
                 "muestreador",
                 "nkARSampler: redes autorregresivas",
                 choices=("metropolis", "nkARSampler"),
+                topic="sampler.selection",
             )
         )
         # An entry of the selected block replaces the general one of the same name
@@ -224,16 +238,24 @@ class TrainingPane(ConfigPane):
         vmc = sim["VMC"]
         yield Label("Driver", classes="section")
         yield FieldRow(
-            Entry(vmc, "selection", "driver", choices=tuple(self.catalog.drivers))
+            Entry(
+                vmc,
+                "selection",
+                "driver",
+                choices=tuple(self.catalog.drivers),
+                topic="VMC.selection",
+            )
         )
         driver = vmc.setdefault(vmc["selection"], {})
-        yield from dict_rows(driver, {"mode": ("complex", "real")})
+        yield from dict_rows(driver, vmc["selection"], {"mode": ("complex", "real")})
         yield NewOption(driver, DRIVER_OPTIONS.get(vmc["selection"], ""))
         yield Label("Optimizador", classes="section")
-        yield from dict_rows(sim["optimizer"], {"optimizer": ("sgd", "adam")})
+        yield from dict_rows(
+            sim["optimizer"], "optimizer", {"optimizer": ("sgd", "adam")}
+        )
 
     def _stage(self, plan, stage):
-        yield Label(f"stage{stage}", classes="subsection")
+        yield Label(f"stage{stage}", classes="subsection period-stage")
         rates = plan["learning_rate"]
         for number, (era, period) in enumerate(periods.periods(plan, stage), start=1):
             with Horizontal(classes="period"):
@@ -244,11 +266,11 @@ class TrainingPane(ConfigPane):
                 ):
                     options = {"codec": codec} if codec else {}
                     items = rates[key][stage][era]
-                    yield FieldRow(Entry(items, period, label, **options))
-                button = Button("✕", classes="remove-period small")
+                    yield FieldRow(Entry(items, period, label, topic=key, **options))
+                button = PushButton("✕", classes="remove-period small")
                 button.place = (stage, era, period)
                 yield button
-        button = Button("+ periodo", classes="add-period small")
+        button = PushButton("+ periodo", classes="add-period small")
         button.place = (stage,)
         yield button
 
@@ -283,15 +305,23 @@ class CallbacksPane(ConfigPane):
         callback = self.experiment.sim["callback"]
         modes = ", ".join(self.catalog.keeper_modes)
         for name, help_text in CALLBACKS.items():
-            yield Label(name, classes="section")
+            yield Label(name, classes=f"section callback-{name}")
             yield FieldRow(
-                Entry(callback, name, "activo", help_text, default=False, is_bool=True)
+                Entry(
+                    callback,
+                    name,
+                    "activo",
+                    help_text,
+                    default=False,
+                    is_bool=True,
+                    topic=f"callback.{name}",
+                )
             )
             if callback.get(name):
                 if name == "keeper":
                     yield Static(f"mode: {modes}", classes="note", markup=False)
                 setup = callback.setdefault(f"{name}_setup", {})
-                yield from dict_rows(setup)
+                yield from dict_rows(setup, name)
                 yield NewOption(setup, "docs/03_configuracion.md, §3.1.1")
 
     @on(FieldRow.Changed)
@@ -310,10 +340,21 @@ class WarmStartPane(ConfigPane):
             classes="note",
             markup=False,
         )
-        yield FieldRow(Entry(load, "parameters", "cargar parámetros"))
-        yield FieldRow(Entry(load, "sampler", "cargar cadenas"))
         yield FieldRow(
-            Entry(load, "checkpoint", help="época, solo con *_checkpoint.orbax/")
+            Entry(
+                load, "parameters", "cargar parámetros", topic="load_model.parameters"
+            )
+        )
+        yield FieldRow(
+            Entry(load, "sampler", "cargar cadenas", topic="load_model.sampler")
+        )
+        yield FieldRow(
+            Entry(
+                load,
+                "checkpoint",
+                help="época, solo con *_checkpoint.orbax/",
+                topic="load_model.checkpoint",
+            )
         )
         yield FieldRow(
             Entry(

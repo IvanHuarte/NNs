@@ -32,13 +32,15 @@ from .config_panes import (
 )
 from .experiment import Experiment, ExperimentError
 from .fields import FieldRow
+from .help_screen import ExplainOnDoubleClick
 from .hosts import HOSTS
 from .job_panes import PostprocessPane, RunPane
 from .navigation import (
-    ARROWS,
+    DIALOG_KEYS,
     LEVEL_KEYS,
     EdgeTree,
     Navigation,
+    PushButton,
     TextBox,
     TextScroll,
     enter,
@@ -47,9 +49,9 @@ from .schedule import total_epochs
 from .sweeps import n_sweep_points
 
 WINDOWS = {
-    "configuration": "F1 Configuración",
-    "postprocess": "F2 Postprocesado",
-    "run": "F3 Run",
+    "configuration": "Simulación",
+    "postprocess": "Postprocesado",
+    "run": "Run",
 }
 CONFIGURATION_TABS = (
     ("hamiltonian", "Hamiltoniano", HamiltonianPane),
@@ -66,7 +68,7 @@ class ConfirmScreen(ModalScreen):
     """A question; True if accepted."""
 
     AUTO_FOCUS = "#cancel"  # an Enter too many launches or overwrites nothing
-    BINDINGS = [("escape", "dismiss(False)", "Cancelar"), *ARROWS]
+    BINDINGS = [("escape", "dismiss(False)", "Cancelar"), *DIALOG_KEYS]
 
     def __init__(self, title, text, accept):
         super().__init__()
@@ -78,8 +80,8 @@ class ConfirmScreen(ModalScreen):
             with TextScroll():
                 yield Static(self._text, markup=False)
             with Horizontal(classes="toolbar"):
-                yield Button("Cancelar", id="cancel")
-                yield Button(self._accept, id="accept", variant="success")
+                yield PushButton("Cancelar", id="cancel")
+                yield PushButton(self._accept, id="accept", variant="success")
 
     @on(Button.Pressed)
     def _answer(self, event):
@@ -94,7 +96,7 @@ class Folders(EdgeTree, DirectoryTree):
 class OpenScreen(ModalScreen):
     """The folder of a simulation to start from, or None."""
 
-    BINDINGS = [("escape", "dismiss(None)", "Cancelar"), *ARROWS]
+    BINDINGS = [("escape", "dismiss(None)", "Cancelar"), *DIALOG_KEYS]
 
     def __init__(self, repo):
         super().__init__()
@@ -109,10 +111,10 @@ class OpenScreen(ModalScreen):
                 classes="note",
             )
             yield TextBox(self._repo, id="folder")
-            yield Folders(self._repo)
+            yield Folders(self._repo, id="folders")
             with Horizontal(classes="toolbar"):
-                yield Button("Cancelar", id="cancel")
-                yield Button("Abrir", id="accept", variant="success")
+                yield PushButton("Cancelar", id="cancel")
+                yield PushButton("Abrir", id="accept", variant="success")
 
     @on(DirectoryTree.DirectorySelected)
     def _picked(self, event):
@@ -128,17 +130,18 @@ class OpenScreen(ModalScreen):
         self.dismiss(None)
 
 
-class LauncherApp(Navigation, App):
+class LauncherApp(Navigation, ExplainOnDoubleClick, App):
     TITLE = "Hydra · lanzador de simulaciones"
     CSS_PATH = "app.tcss"
     HORIZONTAL_BREAKPOINTS = [(0, "-narrow"), (100, "-wide")]
     BINDINGS = [
         *LEVEL_KEYS,
-        ("f1", "window('configuration')", "Configuración"),
+        ("f1", "window('configuration')", "Simulación"),
         ("f2", "window('postprocess')", "Postprocesado"),
         ("f3", "window('run')", "Run"),
         ("ctrl+o", "open", "Abrir"),
         ("ctrl+s", "save", "Guardar"),
+        ("f4", "explain", "¿Qué es?"),
         ("f5", "validate", "Validar"),
         ("f9", "launch", "RUN"),
         ("ctrl+q", "quit", "Salir"),

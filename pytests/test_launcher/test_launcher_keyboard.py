@@ -10,7 +10,12 @@ from textual.widgets import Button, Input, Select, TabPane, Tabs, Tree  # noqa: 
 from launcher import launch  # noqa: E402
 from launcher.app import ConfirmScreen, OpenScreen  # noqa: E402
 from launcher.architecture_pane import ArchitecturePane, NodeProperties  # noqa: E402
-from launcher.navigation import LogView, SelectOverlay, neighbour  # noqa: E402
+from launcher.navigation import (
+    DOUBLE_CLICK_S,
+    LogView,
+    SelectOverlay,
+    neighbour,
+)  # noqa: E402
 
 WINDOWS_BAR, CONFIGURATION_BAR = "windows", "configuration-tabs"
 
@@ -228,6 +233,7 @@ def test_the_mouse_alone(repo, catalog):
             widget.scroll_visible(animate=False)
             await settle(pilot)
             await pilot.click(widget, **where)
+            await pilot.pause(1.5 * DOUBLE_CLICK_S)  # it could be a double click
             await settle(pilot)
 
         def tab(tabbed, pane):
@@ -242,6 +248,7 @@ def test_the_mouse_alone(repo, catalog):
         assert removed[-1] not in pane.template[removed[0]]
         await click(app.query_one("#add"))
         await click(app.screen.query_one("#modules"), offset=(4, 2))
+        await click(app.screen.query_one("#accept"))
         assert len(app.screen_stack) == 1
         await click(row(pane, "Z2").query_one("Switch"))
         assert app.experiment.nn["symm_wrapper"]["Z2"]["on"]

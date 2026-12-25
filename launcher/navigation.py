@@ -11,10 +11,12 @@ mouse needs nothing from here.
 from textual.binding import Binding
 from textual.containers import VerticalScroll
 from textual.widgets import (
+    Button,
     ContentSwitcher,
     Input,
     RichLog,
     Select,
+    Switch,
     TabbedContent,
     TabPane,
     Tabs,
@@ -30,7 +32,9 @@ LEVEL_KEYS = [
     Binding("escape", "leave_level", "Volver"),
     *ARROWS,
 ]
+DIALOG_KEYS = [*ARROWS, Binding("f4", "app.explain", "¿Qué es?")]
 FORWARD = ("down", "right")
+DOUBLE_CLICK_S = 0.3  # longest time between the two clicks
 
 
 class Navigation:
@@ -182,6 +186,34 @@ def _signature(control):
         frozenset(c for c in control.classes if not c.startswith("-")),  # no states
         (entry.label, entry.key) if entry else None,
     )
+
+
+class PatientClick:
+    """
+    Mixin of a control whose click waits for a possible second one: a double
+    click explains the control (help_screen.py) and must not use it.
+    """
+
+    _waiting = None
+
+    def _on_click(self, event):
+        event.stop()
+        event.prevent_default()
+        if self._waiting is not None:
+            self._waiting.stop()
+            self._waiting = None
+        if event.chain == 1:
+            self._waiting = self.set_timer(DOUBLE_CLICK_S, self.use)
+
+
+class PushButton(PatientClick, Button):
+    def use(self):
+        self.press()
+
+
+class Toggle(PatientClick, Switch):
+    def use(self):
+        self.toggle()
 
 
 class TextBox(Input):

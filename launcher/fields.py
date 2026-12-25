@@ -8,7 +8,7 @@ from textual.containers import Horizontal
 from textual.message import Message
 from textual.widgets import Input, Label, Select, Switch
 
-from .navigation import Choice, TextBox
+from .navigation import Choice, TextBox, Toggle
 from .values import ValueTextError, format_value, parse_value
 
 
@@ -69,6 +69,7 @@ class Entry:
     is_bool: bool = False
     is_optional: bool = False  # an empty box removes the key: its default is used
     names: dict = field(default_factory=dict)  # choice -> text shown
+    topic: str = ""  # its name in help.toml; the key if empty
 
     @property
     def is_set(self):
@@ -95,7 +96,7 @@ class FieldRow(Horizontal):
         entry = self.entry
         yield Label(entry.label or str(entry.key), classes="field-label")
         if entry.is_bool or isinstance(entry.value, bool):
-            yield Switch(bool(entry.value))
+            yield Toggle(bool(entry.value))
         elif entry.choices:
             yield self._select()
         else:
@@ -174,7 +175,7 @@ class FieldRow(Horizontal):
             self.post_message(self.Changed(self.entry))
 
 
-def module_rows(container, fields):
+def module_rows(name, container, fields):
     """Rows of the options of a module: those of its class and any other set."""
     known = {field["name"] for field in fields}
     for item in fields:
@@ -187,6 +188,7 @@ def module_rows(container, fields):
                 default=item["default"],
                 is_bool=item["type"] == "bool",
                 is_optional=not item["required"],
+                topic=f"{name}.{item['name']}",
             )
         )
     for key, value in container.items():
@@ -194,15 +196,21 @@ def module_rows(container, fields):
             yield FieldRow(Entry(container, key, help="opción no declarada"))
 
 
-def dict_rows(container, choices=None, prefix=""):
-    """One row per value of a nested dict, labelled with its dotted path."""
+def dict_rows(container, topic, choices=None, prefix=""):
+    """
+    One row per value of a nested dict, labelled with its dotted path; topic is
+    the name of the dict in help.toml.
+    """
     for key, value in container.items():
         path = f"{prefix}{key}"
         if isinstance(value, dict) and value:
-            yield from dict_rows(value, choices, f"{path}.")
+            yield from dict_rows(value, topic, choices, f"{path}.")
         else:
             options = tuple((choices or {}).get(path, ()))
-            row = FieldRow(Entry(container, key, label=path, choices=options))
+            entry = Entry(
+                container, key, label=path, choices=options, topic=f"{topic}.{path}"
+            )
+            row = FieldRow(entry)
             row.add_class("long-label")
             yield row
 
@@ -214,7 +222,7 @@ class NewOption(Horizontal):
         """The dict has a new option."""
 
     def __init__(self, container, known=""):
-        super().__init__(classes="field long-label")
+        super().__init__(classes="field long-label new-option")
         self._container, self._known = container, known
 
     def compose(self):

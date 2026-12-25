@@ -212,4 +212,4 @@ def experiment_name(template, symm_wrapper, catalog):
 def new_stage(evolution):
     """A stage after the last one of the evolution, with its template."""
     last = evolution[f"stage{len(evolution) - 1}"]
-    return {"template": copy.deepcopy(last["template"]), "save_params": True}
+    return {"template": copy.deepcopy(last["template"])}

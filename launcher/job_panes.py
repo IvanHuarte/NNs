@@ -8,7 +8,7 @@ from .config_panes import ConfigPane
 from .fields import ARGUMENTS, TEXT, Entry, FieldRow
 from .hosts import HOSTS, adapt_to_host, pin_node_line
 from .launch import pile_line
-from .navigation import LogView, TextScroll
+from .navigation import LogView, PushButton, TextScroll
 from .postprocess import PRESETS
 
 
@@ -30,13 +30,23 @@ class PostprocessPane(ConfigPane):
                         f"{index + 1}. {_step_label(step)}", classes="step-name"
                     )
                     for text, action in (("↑", "up"), ("↓", "down"), ("✕", "remove")):
-                        button = Button(text, classes=f"step-{action} small")
+                        button = PushButton(text, classes=f"step-{action} small")
                         button.step = index
                         yield button
                 yield FieldRow(
-                    Entry(step, "script", help="ruta desde el repositorio", codec=TEXT)
+                    Entry(
+                        step,
+                        "script",
+                        help="ruta desde el repositorio",
+                        codec=TEXT,
+                        topic="step.script",
+                    )
                 )
-                yield FieldRow(Entry(step, "args", "argumentos", codec=ARGUMENTS))
+                yield FieldRow(
+                    Entry(
+                        step, "args", "argumentos", codec=ARGUMENTS, topic="step.args"
+                    )
+                )
                 yield FieldRow(
                     Entry(
                         step,
@@ -44,13 +54,18 @@ class PostprocessPane(ConfigPane):
                         "se ejecuta",
                         choices=("run", "once"),
                         names={"run": "una vez por run", "once": "una vez al final"},
+                        topic="step.each",
                     )
                 )
         yield Label("Añadir paso", classes="section")
         for key, preset in PRESETS.items():
             with Horizontal(classes="preset"):
-                yield Button(f"+ {preset.label}", id=f"preset-{key}", classes="small")
-                yield Label(preset.description, classes="field-help", markup=False)
+                yield PushButton(
+                    f"+ {preset.label}", id=f"preset-{key}", classes="small"
+                )
+                yield Label(
+                    preset.description, classes=f"field-help preset-{key}", markup=False
+                )
 
     @on(Button.Pressed)
     def _pressed(self, event):
@@ -76,6 +91,10 @@ def _step_label(step):
     return step["script"] or "script propio"
 
 
+def _entry(container, key, *args, **options):
+    return Entry(container, key, *args, topic=f"run.{key}", **options)
+
+
 class RunSettingsForm(ConfigPane):
     def compose(self):
         experiment = self.experiment
@@ -83,7 +102,7 @@ class RunSettingsForm(ConfigPane):
         values = vars(settings)
         yield Label("Dónde", classes="section")
         yield FieldRow(
-            Entry(
+            _entry(
                 values,
                 "host",
                 "máquina",
@@ -92,10 +111,10 @@ class RunSettingsForm(ConfigPane):
             )
         )
         if host.gpu_types:
-            yield FieldRow(Entry(values, "gpu_type", "GPU", choices=host.gpu_types))
-        yield FieldRow(Entry(values, "n_gpus", "nº de GPUs", f"1-{host.max_gpus}"))
+            yield FieldRow(_entry(values, "gpu_type", "GPU", choices=host.gpu_types))
+        yield FieldRow(_entry(values, "n_gpus", "nº de GPUs", f"1-{host.max_gpus}"))
         yield FieldRow(
-            Entry(
+            _entry(
                 values,
                 "partition",
                 "partición",
@@ -106,11 +125,11 @@ class RunSettingsForm(ConfigPane):
         )
         if host.is_remote:
             yield FieldRow(
-                Entry(values, "node", "nodo", "vacío: cualquiera", codec=TEXT)
+                _entry(values, "node", "nodo", "vacío: cualquiera", codec=TEXT)
             )
         if host.has_time:
             yield FieldRow(
-                Entry(
+                _entry(
                     values,
                     "time_limit",
                     "tiempo",
@@ -119,7 +138,7 @@ class RunSettingsForm(ConfigPane):
                 )
             )
         yield FieldRow(
-            Entry(
+            _entry(
                 values,
                 "after_job",
                 "depende de",
@@ -129,10 +148,10 @@ class RunSettingsForm(ConfigPane):
         )
         yield Label("Nombre y resultados", classes="section")
         names = vars(experiment)
-        yield FieldRow(Entry(names, "round_name", "ronda", codec=TEXT))
-        yield FieldRow(Entry(names, "name", "nombre", codec=TEXT))
+        yield FieldRow(_entry(names, "round_name", "ronda", codec=TEXT))
+        yield FieldRow(_entry(names, "name", "nombre", codec=TEXT))
         yield FieldRow(
-            Entry(values, "default_results", "carpeta estándar", "raíz/ronda/nombre/")
+            _entry(values, "default_results", "carpeta estándar", "raíz/ronda/nombre/")
         )
         if settings.default_results:
             yield Static(
@@ -165,10 +184,10 @@ class RunPane(Horizontal):
             with TextScroll(id="command-box"):
                 yield Static(id="command", markup=False)
             with Horizontal(classes="toolbar"):
-                yield Button("Guardar", id="save")
-                yield Button("Validar", id="validate")
-                yield Button("▶ RUN", id="run", variant="success")
-                yield Button("Parar", id="stop", disabled=True)
+                yield PushButton("Guardar", id="save")
+                yield PushButton("Validar", id="validate")
+                yield PushButton("▶ RUN", id="run", variant="success")
+                yield PushButton("Parar", id="stop", disabled=True)
             yield LogView(id="log", wrap=True, max_lines=5000)
 
     def rebuild(self):

@@ -19,8 +19,9 @@ abierta. **Enter** baja un nivel y **Esc** sube uno.
 | Esc | Volver al nivel superior; cerrar una lista o un diálogo sin cambiar nada |
 | Flechas | Cambiar de ventana o pestaña (← →) y moverse entre los campos (en una casilla, ← → salen de ella al llegar al extremo del texto) |
 | Tab, Mayús+Tab | Control siguiente y anterior; Av Pág y Re Pág desplazan la pestaña |
-| F1, F2, F3 | Ventanas Configuración, Postprocesado y Run |
+| F1, F2, F3 | Ventanas Simulación, Postprocesado y Run |
 | Ctrl+O, Ctrl+S | Abrir una simulación, guardar |
+| F4, o doble clic | Explicar qué es lo que tiene el foco, para qué sirve y qué valores toma |
 | F5 | Validar (montaje en seco) |
 | F9 | Run: validar, confirmar y lanzar |
 | Ctrl+Q | Salir |
@@ -29,11 +30,17 @@ En el árbol de la arquitectura, además: Enter va a las opciones del módulo, `
 sustituye, Supr borra y Mayús+↑/↓ mueve el módulo. En la confirmación del lanzamiento el foco
 empieza en **Cancelar**: hay que ir a **Lanzar** para enviarlo.
 
+**Explicaciones.** Un doble clic sobre cualquier cosa (una opción, un botón, una pestaña, un módulo
+del árbol) abre un cuadro con qué es, para qué se utiliza y un ejemplo de valores, y no cambia
+nada más: por eso los botones y los interruptores esperan 0,3 s antes de actuar. Los textos están
+en `launcher/help.toml`; un módulo u opción nuevos se explican añadiendo ahí una línea, y un test
+avisa de los que faltan.
+
 En las casillas se escribe JSON (`[2, 2]`, `null`) o texto sin comillas
 (`exp(0.007,0.0005)`). Un valor mal escrito se pone en rojo, no se guarda e impide lanzar.
 Una casilla «por defecto: …» vacía no escribe la clave.
 
-## 12.1 Configuración
+## 12.1 Simulación
 
 | Pestaña | Contenido |
 |---|---|
@@ -44,8 +51,9 @@ Una casilla «por defecto: …» vacía no escribe la clave.
 | Callbacks | Keeper, checkpoints y diagnósticos |
 | Arranque | `load_model`: arranque en caliente desde otro run |
 
-**Montar una red.** **Añadir** abre la lista de módulos (escribiendo se filtra) y pone el elegido
-dentro del módulo de flujo elegido en el árbol, o junto al módulo simple elegido. Las opciones
+**Montar una red.** **Añadir** abre la lista de módulos, que se filtra al escribir y explica el
+módulo marcado. **Enter** o **Elegir** lo pone dentro del módulo de flujo elegido en el árbol, o
+junto al módulo simple elegido. Las opciones
 de un módulo de flujo son de ese nodo; las de un módulo simple son las de `storage` y valen
 para todas sus apariciones. **+ etapa** copia la última etapa y añade su eon al schedule.
 **Nombre según el sector** pone el nombre de la convención (`CvT3OH000`).
@@ -98,6 +106,7 @@ lanzar a un clúster; las simulaciones locales salen del repositorio original.
 | `launcher/architecture.py`, `schedule.py`, `sweeps.py` | Edición de la plantilla, del schedule y de los barridos |
 | `launcher/hosts.py` | Máquinas y comando de `pile` |
 | `launcher/launch.py` | Comprobaciones, montaje en seco y envío |
+| `launcher/help.toml`, `help.py`, `help_screen.py` | Explicaciones: textos, a qué control va cada uno y el cuadro |
 | `launcher/navigation.py` | Teclado: niveles, flechas y foco |
 | `launcher/app.py`, `*_pane*.py`, `fields.py` | Ventanas (Textual) |
 
